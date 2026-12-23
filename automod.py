@@ -1,4 +1,4 @@
-"""Regras do AutoMod do Discord, uma para cada lista de palavras/.
+"""Regras do AutoMod do Discord: uma para cada lista de palavras/ e o filtro de spam pronto do Discord.
 
 Nas listas, uma por linha: negr* pega o que começa assim, *isso* pega em qualquer lugar da mensagem
 e, sem asterisco, só a palavra inteira. Linha entre barras (/n+e+g+r+/) já é uma regex pronta.
@@ -72,17 +72,22 @@ async def criar_regras(guild):
 
     regras = await guild.fetch_automod_rules()
     existentes = [set(r.trigger.keyword_filter) for r in regras]
-    criadas = 0
+    faltam = {}
     for nome, filtro in listas().items():
         palavras = set(filtro["keyword_filter"])
         # compara também o conteúdo, pra não repetir uma lista que alguém colou à mão
-        if any(r.name == nome for r in regras) or any(len(tem & palavras) > len(palavras) / 2 for tem in existentes):
-            continue
+        if not (any(r.name == nome for r in regras) or any(len(tem & palavras) > len(palavras) / 2 for tem in existentes)):
+            faltam[nome] = discord.AutoModTrigger(**filtro)
+    spam = discord.AutoModRuleTriggerType.spam
+    if not any(r.trigger.type is spam for r in regras):  # o Discord só aceita uma por servidor
+        faltam["spam"] = discord.AutoModTrigger(type=spam)
+    criadas = 0
+    for nome, trigger in faltam.items():
         try:
             await guild.create_automod_rule(
                 name=nome,
                 event_type=discord.AutoModRuleEventType.message_send,
-                trigger=discord.AutoModTrigger(**filtro),
+                trigger=trigger,
                 actions=[discord.AutoModRuleAction()],  # só bloqueia a mensagem, sem castigo
                 enabled=True,
             )
