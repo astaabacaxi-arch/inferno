@@ -29,7 +29,7 @@ LUGARES_PAINEL = """\
 O que está pesando você larga aqui embaixo. A cada hora eu queimo tudo o que foi escrito, e quem chega depois não encontra nada do que você contou.
 
 **Abatedouro**
-É onde se fala em voz alta. Na sangria só cabem duas pessoas e no pandemônio cabe todo mundo, então escolha por quem você quer que escute."""
+É onde se fala em voz alta. Cada sala aguenta um número de almas, então escolha pelo tanto de gente que você quer que escute."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,

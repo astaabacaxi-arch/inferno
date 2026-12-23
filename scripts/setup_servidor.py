@@ -30,7 +30,6 @@ CALLS = [
     ("possessão", 6),
     ("esfolamento", 7),
     ("matadouro", 9),
-    ("pandemônio", 0),
 ]
 RENOMEAR = {"sepulcro": "submundo"}  # categorias: nome antigo -> nome novo
 ESTRUTURA = [
