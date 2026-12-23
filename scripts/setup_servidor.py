@@ -1,20 +1,23 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno".
 
 Só cria o que falta e deixa todos os nomes em minúsculo e aplica RENOMEAR. Só apaga canal de texto citado pelo nome em --apagar,
-e nesse caso não cria nada. Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/.
+e nesse caso não cria nada. Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
+mantendo as palavras que alguém adicionou à mão no Discord.
 O bot.py cuida do #inferno e do #confessionário.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+PASTA = Path(__file__).parent.parent
+sys.path.insert(0, str(PASTA))
 from automod import listas
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
@@ -74,15 +77,25 @@ def avisar(texto):
     print(f"::notice::{texto}")  # aparece no resumo da run
 
 
+def termos_do_repositorio():
+    """Tudo o que já passou por palavras/. O que está no Discord e não está aqui foi alguém que pôs à mão."""
+    log = subprocess.run(["git", "log", "-p", "--format=", "--", "palavras"],
+                         cwd=PASTA, capture_output=True, text=True, check=True).stdout
+    return {linha[1:] for linha in log.splitlines() if linha[:1] in ("+", "-")}
+
+
 def atualizar_palavras(guild, simular):
     """A primeira regra que o bot criou recebe a primeira lista, e assim por diante. Regra de outra pessoa não muda."""
     eu = api("GET", "/users/@me")["id"]
     regras = [r for r in api("GET", f"/guilds/{guild}/auto-moderation/rules")
               if r["trigger_type"] == 1 and r["creator_id"] == eu]
     regras.sort(key=lambda r: int(r["id"]))
+    nossos = termos_do_repositorio()
     for i, (nome, filtro) in enumerate(listas().items()):
         regra = regras[i] if i < len(regras) else None
         antes = regra["trigger_metadata"] if regra else {}
+        a_mao = [t for t in antes.get("keyword_filter", []) if t not in nossos and t not in filtro["keyword_filter"]]
+        filtro["keyword_filter"] += a_mao
         if not simular:
             corpo = {"name": nome, "trigger_metadata": {**filtro, "allow_list": antes.get("allow_list", [])}}
             if regra:
@@ -92,8 +105,10 @@ def atualizar_palavras(guild, simular):
                             {**corpo, "event_type": 1, "trigger_type": 1, "actions": [{"type": 1}], "enabled": True})
             if any(set(regra["trigger_metadata"][c]) != set(filtro[c]) for c in filtro):
                 sys.exit(f"ERRO: o Discord não guardou a lista {nome} inteira")
+        # o log é público: só a quantidade
         avisar(f"{nome}: {len(antes.get('keyword_filter', []))} -> {len(filtro['keyword_filter'])} termos "
-               f"e {len(filtro['regex_patterns'])} regex{'' if not regra or regra['enabled'] else ' (DESLIGADA)'}")
+               f"e {len(filtro['regex_patterns'])} regex{'' if not regra or regra['enabled'] else ' (DESLIGADA)'}"
+               f"{f', {len(a_mao)} postos à mão' if a_mao else ''}")
 
 
 def main():

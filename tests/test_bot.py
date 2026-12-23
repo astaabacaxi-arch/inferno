@@ -203,6 +203,20 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(filtro["regex_patterns"], [r"(?i)\b(?:osso|se mata)\b"])
         self.assertIsNone(re.search(filtro["regex_patterns"][0], "posso"))
 
+    def test_negro_e_preto_de_qualquer_jeito(self):
+        filtro = automod.listas()["racismo, nazismo e religião"]
+        regexes = [re.compile(r) for r in filtro["regex_patterns"]]
+        for t in filtro["keyword_filter"]:
+            inicio, fim = "" if t[0] == "*" else r"(?<!\w)", "" if t[-1] == "*" else r"(?!\w)"
+            regexes.append(re.compile(inicio + re.escape(t.strip("*")) + fim, re.IGNORECASE))
+        for texto in ("eu sou negro", "NEGRA!", "negrinho", "negão", "neguinha", "nego", "alvinegro", "denegrir", "n3gro",
+                      "neeegroo", "n e g r o", "n.e.g.r.a", "eu sou preto", "PRETAS", "pretinho", "pretão", "pretíssima",
+                      "pr3to", "pretooo", "pret@", "p r e t o", "p-r-e-t-a", "_preto_"):
+            self.assertTrue(any(r.search(texto) for r in regexes), texto)
+        for texto in ("negócio", "negar", "negativo", "integrar", "pretendo", "pretexto", "interpreto", "perto", "pretty",
+                      "cinegrafista", "telefone grande"):
+            self.assertFalse(any(r.search(texto) for r in regexes), texto)
+
     def msg(self, texto, *, encaminhada=(), bot_=False, guild=None, canal=10):
         m = Mock(spec=discord.Message, content=texto, stickers=[], guild=guild or self.guild)
         m.message_snapshots = [SimpleNamespace(content=t) for t in encaminhada]
