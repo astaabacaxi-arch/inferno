@@ -1,4 +1,4 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho e filtro de mensagens."""
+"""Bot Satan: painel do #inferno, confessionário recriado sozinho, filtro de mensagens e AutoMod."""
 import asyncio
 import datetime
 import os
@@ -8,6 +8,7 @@ import discord
 from discord.ext import tasks
 
 from antiflood import AntiFlood
+from automod import criar_regras
 from filtro import violacoes
 
 SERVIDOR = "inferno"  # o bot só age no servidor com esse nome
@@ -20,15 +21,20 @@ CARMIM = 0x821116
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
-Você acabou de entrar em um lugar sem regras.
+Eu vim parar aqui por ter falado o que não devia lá em cima, então ninguém precisa me pedir licença para abrir a boca.
 
-Aqui você pode falar sobre qualquer coisa, do jeito que quiser, inclusive aquilo que não te deixam falar lá fora.
+Lá fora você mede cada palavra para não perder um emprego, um amigo ou um lugar na mesa. Aqui você pode falar do que te dá raiva, do que te dá vergonha e do que nunca contou a ninguém, do jeito que sair."""
+LUGARES_PAINEL = """\
+**Confessionário**
+O que está pesando você larga aqui embaixo. A cada hora eu queimo tudo o que foi escrito, e quem chega depois não encontra nada do que você contou.
 
-Nenhum assunto é proibido e ninguém é expurgado pelo que diz, então não precisa medir as palavras."""
+**Abatedouro**
+É onde se fala em voz alta. Cada sala aguenta um número de almas, então escolha pelo tanto de gente que você quer que escute."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
     manage_channels=True,
+    manage_guild=True,  # AutoMod
     send_messages=True,
     manage_messages=True,
     read_message_history=True,
@@ -54,6 +60,8 @@ def painel():
             discord.ui.TextDisplay(TITULO_PAINEL),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
             discord.ui.TextDisplay(TEXTO_PAINEL),
+            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
+            discord.ui.TextDisplay(LUGARES_PAINEL),
             accent_colour=CARMIM,
         )
     )
@@ -73,6 +81,7 @@ class Satan(discord.Client):
         self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
+        self.automod_feito = False
         self.trava = asyncio.Lock()  # o relógio e a 100ª mensagem não podem recriar juntos
 
     def servidor(self):
@@ -97,6 +106,18 @@ class Satan(discord.Client):
     @tasks.loop(minutes=1)
     async def manter_canais(self):
         await self.arrumar_canais()
+        await self.arrumar_automod()
+
+    async def arrumar_automod(self):
+        """Uma vez por execução, assim que o bot tiver a permissão Gerenciar Servidor."""
+        guild = self.servidor()
+        if self.automod_feito or guild is None or not guild.me.guild_permissions.manage_guild:
+            return
+        self.automod_feito = True
+        try:
+            await criar_regras(guild)
+        except discord.HTTPException as erro:
+            print(f"::warning::automod: {erro}")
 
     async def arrumar_canais(self):
         async with self.trava:

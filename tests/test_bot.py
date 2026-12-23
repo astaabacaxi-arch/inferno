@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
+import automod
 import bot
 
 GUILD, EU, CAT, CALLS = 1, 2, 3, 4
@@ -30,7 +31,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         estado = satan._connection
         estado.user = discord.ClientUser(state=estado, data={
             "id": str(EU), "username": "Satan", "discriminator": "0", "avatar": None, "bot": True})
-        base = [dados_canal(CAT, "Sepulcro", 0, 4, None), dados_canal(CALLS, "Sangria", 0, 2, None, bitrate=64000, user_limit=2)]
+        base = [dados_canal(CAT, "submundo", 0, 4, None), dados_canal(CALLS, "Sangria", 0, 2, None, bitrate=64000, user_limit=2)]
         self.guild = discord.Guild(state=estado, data={
             "id": str(GUILD), "name": nome, "owner_id": "9", "member_count": 1,
             "roles": [{"id": str(GUILD), "name": "@everyone", "permissions": "3136", "position": 0,
@@ -152,6 +153,38 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.montar(dados_canal(snow(VELHO), "confessionário", 0), nome="outro")
         await self.tick()
         self.assertEqual(self.chamadas, [])
+
+    async def test_automod_cria_so_o_que_falta_quando_ganha_permissao(self):
+        self.montar()
+        listas = list(automod.listas().values())
+        http = self.satan.http
+        # a primeira lista já foi colada à mão, com outro nome e uma palavra a menos
+        regra = {"id": "70", "guild_id": str(GUILD), "name": "minha", "creator_id": "9", "event_type": 1,
+                 "trigger_type": 1, "trigger_metadata": {"keyword_filter": listas[0][1:]}, "actions": [{"type": 1}],
+                 "enabled": False, "exempt_roles": [], "exempt_channels": []}
+        http.get_auto_moderation_rules = AsyncMock(return_value=[regra])
+        http.create_auto_moderation_rule = AsyncMock(
+            side_effect=[discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")] + [regra] * 4)
+        await self.tick()
+        http.get_auto_moderation_rules.assert_not_awaited()
+
+        self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
+        await self.tick()
+        await self.tick()
+        enviadas = [c.kwargs for c in http.create_auto_moderation_rule.await_args_list]
+        self.assertEqual([e["trigger_metadata"]["keyword_filter"] for e in enviadas], listas[1:])
+        for e in enviadas:
+            self.assertEqual((e["event_type"], e["trigger_type"], e["enabled"]), (1, 1, True))
+            self.assertEqual([a["type"] for a in e["actions"]], [1])
+
+    def test_listas_cabem_no_automod(self):
+        listas = automod.listas()
+        self.assertLessEqual(len(listas), automod.MAX_REGRAS)
+        for nome, palavras in listas.items():
+            self.assertLessEqual(len(palavras), automod.MAX_PALAVRAS, nome)
+            self.assertEqual(len(palavras), len(set(palavras)), nome)
+            for p in palavras:
+                self.assertTrue(p.strip("* ") and p == p.strip() and len(p) <= automod.MAX_LETRAS, p)
 
     def msg(self, texto, *, encaminhada=(), bot_=False, guild=None, canal=10):
         m = Mock(spec=discord.Message, content=texto, stickers=[], guild=guild or self.guild)
