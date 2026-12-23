@@ -100,4 +100,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit as erro:
+        if isinstance(erro.code, str):
+            print(f"::error::{erro.code}")  # aparece no resumo da run
+            sys.exit(1)
+        raise
