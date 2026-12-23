@@ -16,22 +16,13 @@ CONFESSIONARIO = "confessionário"
 # recria no que vier primeiro
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
-CARMIM = 0xA3151C
+CARMIM = 0x821116
 
+TITULO_PAINEL = "# Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
-# Inferno
-**Aqui quase não tem regra.**
-
-Política, religião, briga, conspiração, morte, humor pesado, aquilo que você não fala em outro lugar. \
-Ninguém da casa vai te banir por opinião, por palavrão ou por assunto.
-
-**O que não passa:** sexualizar menor de idade, ameaçar, expor dados dos outros, atacar alguém por raça, \
-religião, orientação ou deficiência, e putaria explícita. Isso é regra do Discord e derruba a sua conta, \
-não só o servidor.
-
-Link, flood e textão o bot apaga sozinho. O confessionário é limpo a cada hora ou a cada 100 mensagens.
-
-Leia, respira e desce pro confessionário."""
+Você acabou de entrar em um lugar sem regras. Aqui você pode falar sobre qualquer coisa, do jeito que quiser, \
+inclusive aquilo que não te deixam falar lá fora. Nenhum assunto é proibido e ninguém é expurgado pelo que diz, \
+então não precisa medir as palavras."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
@@ -57,7 +48,12 @@ SO_LEITURA = dict(
 def painel():
     view = discord.ui.LayoutView(timeout=None)
     view.add_item(
-        discord.ui.Container(discord.ui.TextDisplay(TEXTO_PAINEL), accent_colour=CARMIM)
+        discord.ui.Container(
+            discord.ui.TextDisplay(TITULO_PAINEL),
+            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
+            discord.ui.TextDisplay(TEXTO_PAINEL),
+            accent_colour=CARMIM,
+        )
     )
     return view
 
