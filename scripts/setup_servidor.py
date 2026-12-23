@@ -93,6 +93,14 @@ def main():
         convite = f"https://discord.com/oauth2/authorize?client_id={app['id']}&scope=bot&permissions={PERMISSOES_BOT}"
         avisar(f"Message Content Intent {'ligado' if intent else 'DESLIGADO'}; permissões do bot.py "
                + ("ok" if permissoes & 8 or permissoes & PERMISSOES_BOT == PERMISSOES_BOT else f"FALTANDO, reconvide: {convite}"))
+        if permissoes & (8 | 1 << 5):
+            regras = [r for r in api("GET", f"/guilds/{guild}/auto-moderation/rules") if r["trigger_type"] == 1]
+            total = sum(len(r["trigger_metadata"]["keyword_filter"]) for r in regras)
+            avisar(f"automod: {sum(r['enabled'] for r in regras)} de {len(regras)} regras de palavras ligadas, {total} termos")
+        for canal in existentes:
+            if canal["type"] == TEXTO and canal["name"] == "inferno":
+                mensagens = api("GET", f"/channels/{canal['id']}/messages?limit=5")
+                avisar(f"painel: {len(mensagens)} mensagem(ns), com o bloco Abatedouro: {'**Abatedouro**' in json.dumps(mensagens)}")
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
