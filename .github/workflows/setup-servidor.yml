@@ -1,0 +1,28 @@
+name: setup-servidor
+
+on:
+  workflow_dispatch:
+    inputs:
+      simular:
+        description: só mostrar o que seria criado
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-servidor
+  cancel-in-progress: false
+
+jobs:
+  canais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: criar canais
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          SIMULAR: ${{ inputs.simular && '--simular' || '' }}
+        run: python3 scripts/setup_servidor.py $SIMULAR
