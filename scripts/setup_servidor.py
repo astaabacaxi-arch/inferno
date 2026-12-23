@@ -111,34 +111,6 @@ def atualizar_palavras(guild, simular):
                f"{f', {len(a_mao)} postos à mão' if a_mao else ''}")
 
 
-PAINEL = json.loads('[{"type": 17, "accent_color": 8524054, "spoiler": false, "components": [{"type": 10, "content": "## Seja bem-vindo ao inferno."}, {"type": 14, "divider": true, "spacing": 2}, {"type": 10, "content": "No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.\\n\\nNão tenha medo de ser banido ou silenciado. Não existem cargos, hierarquias ou privilégios. Todos são iguais."}, {"type": 14, "divider": true, "spacing": 2}, {"type": 10, "content": "O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras?\\n\\nÉ isso que vamos descobrir."}]}]')
-
-
-def reenviar_painel(guild):
-    eu = api("GET", "/users/@me")["id"]
-    canais = [c for c in api("GET", f"/guilds/{guild}/channels") if c["type"] == TEXTO and c["name"] == "inferno"]
-    if len(canais) != 1:
-        sys.exit(f"ERRO: {len(canais)} canais #inferno")
-    canal = canais[0]["id"]
-
-    def textos(m):
-        return [x.get("content") for c in m["components"] for x in c.get("components", []) if x.get("content")]
-
-    msgs = api("GET", f"/channels/{canal}/messages?limit=50")
-    nova = api("POST", f"/channels/{canal}/messages",
-               {"flags": 1 << 15, "components": PAINEL, "allowed_mentions": {"parse": []}})
-    iguais = [m for m in msgs if m["author"]["id"] == eu and textos(m) == textos(nova)]
-    for m in iguais:
-        req = urllib.request.Request(API + f"/channels/{canal}/messages/{m['id']}", method="DELETE", headers={
-            "Authorization": "Bot " + os.environ["DISCORD_TOKEN"].strip(),
-            "User-Agent": "DiscordBot (https://github.com/astaabacaxi-arch/inferno, 1.0)"})
-        urllib.request.urlopen(req, timeout=30).close()
-    depois = api("GET", f"/channels/{canal}/messages?limit=50")
-    avisar(f"antes: {len(msgs)} mensagens, {sum(m['author']['id'] == eu for m in msgs)} do bot, {len(iguais)} painel igual; "
-           f"agora: {len(depois)} mensagens, painel novo no canal: {nova['id'] in [m['id'] for m in depois]}, "
-           f"{len(textos(nova))} blocos de texto, {sum(textos(m) == textos(nova) for m in depois)} painel")
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--simular", action="store_true")
@@ -155,8 +127,6 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
-    if opcoes.apagar == "PAINEL":
-        return reenviar_painel(guild)
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
