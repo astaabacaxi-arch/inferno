@@ -18,11 +18,13 @@ RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
 CARMIM = 0x821116
 
-TITULO_PAINEL = "# Seja bem-vindo ao inferno."
+TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
-Você acabou de entrar em um lugar sem regras. Aqui você pode falar sobre qualquer coisa, do jeito que quiser, \
-inclusive aquilo que não te deixam falar lá fora. Nenhum assunto é proibido e ninguém é expurgado pelo que diz, \
-então não precisa medir as palavras."""
+Você acabou de entrar em um lugar sem regras.
+
+Aqui você pode falar sobre qualquer coisa, do jeito que quiser, inclusive aquilo que não te deixam falar lá fora.
+
+Nenhum assunto é proibido e ninguém é expurgado pelo que diz, então não precisa medir as palavras."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
