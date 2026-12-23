@@ -1,0 +1,178 @@
+name: run-bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */5 * * *'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: bot-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DB_PATH: ${{ secrets.DB_PATH }}
+    steps:
+      - name: marcar inicio do job
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # "exit 0" encerra só a etapa, não o job: por isso o supervisor
+      # depende da saída "iniciar".
+      - name: rede de seguranca (so no schedule)
+        id: guarda
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          ACTIVE=$(curl -fsS \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/run.yml/runs?status=in_progress&per_page=10" \
+            | python3 -c "import os,sys,json; print(sum(1 for r in json.load(sys.stdin)['workflow_runs'] if str(r['id']) != os.environ['GITHUB_RUN_ID']))")
+          echo "outras runs ativas: $ACTIVE"
+          if [ "$ACTIVE" -gt 0 ]; then
+            echo "iniciar=nao" >> "$GITHUB_OUTPUT"
+            echo "ja tem bot rodando; schedule encerra sem iniciar outro."
+            exit 0
+          fi
+          echo "nenhuma outra run ativa; iniciando pelo schedule."
+
+      - name: supervisor (clone -> run -> persist -> restart)
+        if: steps.guarda.outputs.iniciar != 'nao'
+        run: |
+          set -u
+          set +e
+          export DB_PATH="${DB_PATH:-dados.db}"
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          KEEP="$RUNNER_TEMP/db-keep"
+          EDGE=$(( 354 * 60 ))      # re-dispatch aos 354 min, antes do teto de 6h
+          SAVE_EVERY=300            # salva o banco a cada 5 min
+          MAX_RESTARTS=60
+          RESTARTS=0
+          BOT_PID=""
+          mkdir -p "$KEEP"
+
+          [ -n "$DISCORD_TOKEN" ] || echo "::warning::secret DISCORD_TOKEN nao configurado"
+
+          # Se o bot gera uma copia cifrada (dados.db -> dados.enc), so ela vai pro git.
+          db_file() {
+            local enc="$DB_PATH.enc"
+            [[ "$DB_PATH" == *.db ]] && enc="${DB_PATH%.db}.enc"
+            if [ -f "work/$enc" ]; then echo "$enc"; else echo "$DB_PATH"; fi
+          }
+
+          # Copia consistente mesmo com o SQLite em uso.
+          snapshot() {
+            python3 - "$1" "$2" <<'PY'
+          import shutil, sqlite3, sys
+          src, dst = sys.argv[1:]
+          with open(src, "rb") as f:
+              is_sqlite = f.read(16) == b"SQLite format 3\x00"
+          if is_sqlite:
+              a, b = sqlite3.connect(src), sqlite3.connect(dst)
+              a.backup(b)
+              a.close(); b.close()
+          else:
+              shutil.copyfile(src, dst)
+          PY
+          }
+
+          persist() {
+            local f i
+            f=$(db_file)
+            [ -f "work/$f" ] || return 0
+            mkdir -p "$KEEP/$(dirname "$f")"
+            snapshot "work/$f" "$KEEP/$f" || return 1
+            for i in 1 2 3; do
+              rm -rf state
+              if git clone -q --depth 1 "$REPO_URL" state; then
+                mkdir -p "state/$(dirname "$f")"
+                cp "$KEEP/$f" "state/$f"
+                git -C state add -f -- "$f"
+                git -C state diff --cached --quiet && return 0
+                git -C state -c user.name="github-actions[bot]" \
+                  -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                  commit -qm "chore: persist db"
+                git -C state -c "http.extraheader=AUTHORIZATION: basic $AUTH" \
+                  push -q origin HEAD:main && return 0
+              fi
+              sleep 5
+            done
+            echo "::warning::nao consegui salvar o banco no main"
+            return 1
+          }
+
+          stop_bot() {
+            [ -n "$BOT_PID" ] || return 0
+            kill -TERM "$BOT_PID" 2>/dev/null
+            wait "$BOT_PID" 2>/dev/null
+            BOT_PID=""
+          }
+
+          handoff() {
+            echo "== borda de 6h: passando o bastao =="
+            stop_bot
+            persist
+            if curl -fsS --retry 5 --retry-all-errors -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/run.yml/dispatches" \
+              -d '{"ref":"main"}'; then
+              echo "== nova run disparada =="
+              exit 0
+            fi
+            echo "::error::falha no re-dispatch (o schedule reinicia)"
+            exit 1
+          }
+
+          edge_reached() { [ $(( $(date +%s) - JOB_START )) -ge "$EDGE" ]; }
+
+          # Cancelamento manual: para o bot e salva o banco antes de sair.
+          trap 'stop_bot; persist; exit 130' INT TERM
+
+          while true; do
+            echo "== [$(date -u +%H:%M:%S)] clonando =="
+            rm -rf work
+            if git clone -q --depth 1 "$REPO_URL" work; then
+              cp -a "$KEEP/." work/
+              if (cd work && python -m pip install -q -r requirements.txt); then
+                echo "== [$(date -u +%H:%M:%S)] rodando bot (timeout 355m) =="
+                (cd work && exec timeout -k 10 355m python -u bot.py) &
+                BOT_PID=$!
+                LAST_SAVE=$(date +%s)
+                while kill -0 "$BOT_PID" 2>/dev/null; do
+                  edge_reached && handoff
+                  if [ $(( $(date +%s) - LAST_SAVE )) -ge "$SAVE_EVERY" ]; then
+                    persist
+                    LAST_SAVE=$(date +%s)
+                  fi
+                  sleep 5
+                done
+                wait "$BOT_PID"
+                echo "== bot saiu rc=$? =="
+                BOT_PID=""
+                persist
+              fi
+            fi
+            edge_reached && handoff
+            if [ "$RESTARTS" -ge "$MAX_RESTARTS" ]; then
+              echo "::error::$MAX_RESTARTS restarts; encerrando (o schedule reinicia)"
+              exit 1
+            fi
+            RESTARTS=$((RESTARTS+1))
+            echo "== reiniciando em 5s (restart #$RESTARTS) =="
+            sleep 5
+          done
