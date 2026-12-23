@@ -72,6 +72,12 @@ def main():
 
     guilds = api("GET", "/users/@me/guilds")
     alvos = [g for g in guilds if SERVIDOR in g["name"].casefold()]
+    if not guilds:
+        eu = api("GET", "/users/@me")
+        sys.exit(
+            f'ERRO: o bot "{eu["username"]}" não está em nenhum servidor. Convide: '
+            f'https://discord.com/oauth2/authorize?client_id={eu["id"]}&scope=bot&permissions=1040'
+        )
     if len(alvos) != 1:
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
