@@ -29,6 +29,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # o histórico de palavras/ mostra o que foi posto à mão no Discord
       - name: ajustar canais
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}

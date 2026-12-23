@@ -1,7 +1,7 @@
 """Regras do AutoMod do Discord, uma para cada lista de palavras/.
 
 Nas listas, uma por linha: negr* pega o que começa assim, *isso* pega em qualquer lugar da mensagem
-e, sem asterisco, só a palavra inteira.
+e, sem asterisco, só a palavra inteira. Linha entre barras (/n+e+g+r+/) já é uma regex pronta.
 """
 import re
 from pathlib import Path
@@ -40,20 +40,21 @@ def regex(palavras):
 
 def montar(termos):
     """{keyword_filter, regex_patterns}: palavra inteira vai para regex, que não gasta o limite de palavras."""
-    termos = enxugar(termos)
+    prontas = [t[1:-1] for t in termos if t[0] == t[-1] == "/"]
+    termos = enxugar([t for t in termos if t[1:-1] not in prontas])
     grupos = [[]]
     for termo in termos:
         if not re.fullmatch(r"\w(?:[^*]*\w)?", termo):
             continue
         if len(regex(grupos[-1] + [termo])) > MAX_LETRAS_REGEX:
-            if len(grupos) == MAX_REGEX:
+            if len(prontas) + len(grupos) == MAX_REGEX:
                 break
             grupos.append([])
         grupos[-1].append(termo)
     nas_regex = {t for grupo in grupos for t in grupo}
     return {
         "keyword_filter": [t for t in termos if t not in nas_regex],
-        "regex_patterns": [regex(grupo) for grupo in grupos if grupo],
+        "regex_patterns": prontas + [regex(grupo) for grupo in grupos if grupo],
     }
 
 

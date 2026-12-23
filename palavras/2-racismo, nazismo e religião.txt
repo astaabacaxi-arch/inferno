@@ -1,3 +1,67 @@
+negr*
+*negro*
+*negra
+*negras
+*negrinh*
+*negrã*
+*negrit*
+enegrec*
+*denegr*
+/(?i)\bn+[e3éêèëе]+g+r+/
+/(?i)\bn+(?:[^\w\s]|_)*[e3]+(?:[^\w\s]|_)*g+(?:[^\w\s]|_)*r+/
+/(?i)(?:\b|_)n+[e3éêèëе]+g+(?:u*[ií1]+[nm]+\w*|[ãâa]+[o0]+|[ãâ]+|[oõ0]+n+a+s*|[oõ0]+e+s*|[o0a4]+h*s*|x+s*|[a4o0]*@+s*)(?:\W|_|$)/
+/(?i)(?:\b|_)p+r+[e3éêèëе]+t+(?:[o0a4]+h*s*|x+s*|[ãâ]+\w*|[oõ0]+n+a+\w*|[oõ0]+e+s*|[ií1]+(?:n+\w*|m+|[tsd]+\w*)|[uú]+\w+|[ae]+[jl]+\w+|aiad\w+|[a4o0]*@+s*)(?:\W|_|$)/
+/(?i)\bp+(?:[^\w\s]|_)*r+(?:[^\w\s]|_)*[e3éê]+(?:[^\w\s]|_)*t+(?:[^\w\s]|_)*[o0a4@]+s*(?:\W|_|$)/
+/(?i)\b(?:n+[\W_]+[e3éê]+[\W_]+g+[\W_]+r+|p+[\W_]+r+[\W_]+[e3éê]+[\W_]+t+)[\W_]+[o0a4@i]/
+nego
+nega
+negos
+negas
+neguinh*
+neguin*
+neguim*
+negão*
+negao*
+negã*
+negona*
+negões*
+negoes*
+nêgo
+nêga
+ngro
+ngra
+preto
+preta
+pretos
+pretas
+pretinh*
+pretin
+pretim
+pretão*
+pretao*
+pretã*
+pretona*
+pretões*
+pretoes*
+pretidã*
+pretidao
+pretíssim*
+pretissim*
+pretej*
+pretum*
+pretusc*
+pretalh*
+pretogu*
+*black people*
+*black guy*
+*black man*
+*black men*
+*black girl*
+*black woman*
+*black women*
+*black kid*
+blacks
+blacky
 *preto de merda*
 *preto fedid*
 *preto imund*
