@@ -17,6 +17,7 @@ CONFESSIONARIO = "confessionário"
 # recria no que vier primeiro
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
+AVISO = datetime.timedelta(seconds=20)  # quanto antes o bot avisa no canal
 CARMIM = 0x821116
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
@@ -66,6 +67,13 @@ def painel():
     return view
 
 
+def aviso():
+    view = discord.ui.LayoutView(timeout=None)
+    texto = f"O confessionário será recriado em {AVISO.seconds} segundos."
+    view.add_item(discord.ui.Container(discord.ui.TextDisplay(texto), accent_colour=CARMIM))
+    return view
+
+
 def por_nome(guild, nome):
     """Canais de texto com esse nome, do mais antigo para o mais novo."""
     return sorted((c for c in guild.text_channels if c.name == nome), key=lambda c: c.id)
@@ -79,6 +87,7 @@ class Satan(discord.Client):
         self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
+        self.avisado_em = None  # confessionário que já recebeu o aviso
         self.automod_feito = False
         self.trava = asyncio.Lock()  # o relógio e a 100ª mensagem não podem recriar juntos
 
@@ -101,7 +110,7 @@ class Satan(discord.Client):
 
     # ---------- canais ----------
 
-    @tasks.loop(minutes=1)
+    @tasks.loop(seconds=10)
     async def manter_canais(self):
         await self.arrumar_canais()
         await self.arrumar_automod()
@@ -172,8 +181,9 @@ class Satan(discord.Client):
         if self.contado_em != atual.id:
             self.total = len([m async for m in atual.history(limit=RECRIAR_COM_MENSAGENS)])
             self.contado_em = atual.id
-        velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA
+        velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA - AVISO
         if velho or self.total >= RECRIAR_COM_MENSAGENS:
+            await self.avisar(atual)
             novo = await atual.clone()  # mantém tópico, categoria e permissões
             self.contado_em, self.total = novo.id, 0
             await novo.move(after=inferno, category=inferno.category)
@@ -186,6 +196,18 @@ class Satan(discord.Client):
             await inferno.move(beginning=True)
         elif vizinhos[1:2] != [atual]:
             await atual.move(after=inferno, category=inferno.category)
+
+    async def avisar(self, canal):
+        """Avisa e espera. Se não der para avisar, a troca acontece do mesmo jeito."""
+        if self.avisado_em == canal.id:  # a troca falhou depois do aviso e está sendo refeita
+            return
+        self.avisado_em = canal.id
+        try:
+            await canal.send(view=aviso())
+        except discord.HTTPException as erro:
+            print(f"::warning::não consegui avisar no #{canal.name}: {erro}")
+            return
+        await asyncio.sleep(AVISO.total_seconds())
 
     # ---------- mensagens ----------
 

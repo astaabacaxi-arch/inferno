@@ -13,7 +13,8 @@ import bot
 
 GUILD, EU, CAT, CALLS = 1, 2, 3, 4
 AGORA = discord.utils.utcnow()
-VELHO = AGORA - datetime.timedelta(minutes=61)
+VELHO = AGORA - datetime.timedelta(minutes=59, seconds=41)  # já na hora do aviso
+TROCA = [("avisar", "confessionário"), ("esperar", 20.0), ("criar", "confessionário"), ("mover",), ("apagar", "confessionário")]
 NOVO = AGORA - datetime.timedelta(minutes=5)
 
 
@@ -47,6 +48,10 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         http.delete_channel = AsyncMock(side_effect=self._apagar)
         http.bulk_channel_update = AsyncMock(side_effect=self._mover)
         http.logs_from = AsyncMock(side_effect=self._historico)
+        http.send_message = AsyncMock(side_effect=self._enviar)
+        espera = patch.object(asyncio, "sleep", AsyncMock(side_effect=lambda s: self.chamadas.append(("esperar", s))))
+        espera.start()
+        self.addCleanup(espera.stop)
         self.antigas = 0
         self.publicar = satan.publicar_painel = AsyncMock()
 
@@ -67,12 +72,20 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             canal.position = p["position"]
             canal.category_id = p.get("parent_id", canal.category_id)
 
-    async def _historico(self, canal_id, limit, **_):
+    async def _enviar(self, canal_id, *, params):
+        self.chamadas.append(("avisar", self.guild.get_channel(canal_id).name))
+        self.enviado = params.payload
+        return self._mensagem(canal_id, 999)
+
+    def _mensagem(self, canal_id, id):
         autor = {"id": "50", "username": "x", "discriminator": "0", "avatar": None}
-        return [{"id": str(1000 + i), "channel_id": str(canal_id), "author": autor, "content": "oi", "type": 0,
-                 "timestamp": "2026-12-23T17:00:00+00:00", "edited_timestamp": None, "tts": False, "pinned": False,
-                 "mention_everyone": False, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [],
-                 "components": []} for i in range(min(limit, self.antigas))]
+        return {"id": str(id), "channel_id": str(canal_id), "author": autor, "content": "oi", "type": 0,
+                "timestamp": "2026-12-23T17:00:00+00:00", "edited_timestamp": None, "tts": False, "pinned": False,
+                "mention_everyone": False, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [],
+                "components": []}
+
+    async def _historico(self, canal_id, limit, **_):
+        return [self._mensagem(canal_id, 1000 + i) for i in range(min(limit, self.antigas))]
 
     def ordem(self):
         return [c.name for c in self.guild.text_channels if c.category_id == CAT]
@@ -99,7 +112,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1, topic="Confesse."),
                     dados_canal(12, "matadouro", 2))
         await self.tick()
-        self.assertEqual(self.chamadas, [("criar", "confessionário"), ("mover",), ("apagar", "confessionário")])
+        self.assertEqual(self.chamadas, TROCA)
         self.assertEqual(self.ordem(), ["inferno", "confessionário", "matadouro"])
         self.assertEqual(self.criado["topic"], "Confesse.")
         self.chamadas.clear()
@@ -114,6 +127,33 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             await self.tick()
         self.assertEqual(self.chamadas.count(("criar", "confessionário")), 1)
         self.assertEqual(self.ordem().count("confessionário"), 1)
+
+    async def test_aviso_antes_de_recriar(self):
+        self.montar(dados_canal(10, "inferno", 0),
+                    dados_canal(snow(AGORA - datetime.timedelta(minutes=59, seconds=30)), "confessionário", 1))
+        await self.tick()  # faltam 30 segundos
+        self.assertEqual(self.chamadas, [])
+
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1))
+        await self.tick()
+        self.assertEqual(self.chamadas, TROCA)
+        self.assertEqual(self.enviado["flags"], discord.MessageFlags(components_v2=True).value)
+        [caixa] = self.enviado["components"]
+        self.assertEqual([c["content"] for c in caixa["components"]], ["O confessionário será recriado em 20 segundos."])
+
+    async def test_recria_mesmo_sem_conseguir_avisar_ou_se_a_troca_falhar(self):
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1))
+        erro = discord.Forbidden(SimpleNamespace(status=403, reason="x"), "sem permissão")
+        self.satan.http.send_message.side_effect = erro
+        await self.tick()
+        self.assertEqual(self.chamadas, TROCA[2:])
+
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1))
+        self.satan.http.create_channel.side_effect = erro
+        await self.tick()
+        self.satan.http.create_channel.side_effect = self._criar
+        await self.tick()  # tenta de novo sem repetir o aviso
+        self.assertEqual(self.chamadas, TROCA)
 
     def confessionario(self):
         return next(c for c in self.guild.text_channels if c.name == "confessionário")
@@ -132,7 +172,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.chamadas, [])
         await self.falar(8)  # chegam juntas: só a 100ª dispara
         await self.tick()
-        self.assertEqual(self.chamadas, [("criar", "confessionário"), ("mover",), ("apagar", "confessionário")])
+        self.assertEqual(self.chamadas, TROCA)
         self.assertEqual(self.ordem(), ["inferno", "confessionário"])
 
         self.chamadas.clear()  # o canal novo começa do zero
