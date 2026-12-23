@@ -111,6 +111,32 @@ def atualizar_palavras(guild, simular):
                f"{f', {len(a_mao)} postos à mão' if a_mao else ''}")
 
 
+def olhar(guild):
+    """Só diz a idade do canal e se há mensagem do próprio bot; não lê nem mostra a dos outros."""
+    eu = api("GET", "/users/@me")["id"]
+    nasceu = lambda i: ((int(i) >> 22) + 1420070400000) / 1000
+    linhas, visto, inicio = [], set(), time.time()
+    while time.time() - inicio < 270:
+        for c in api("GET", f"/guilds/{guild}/channels"):
+            if c["name"] != "confessionário":
+                continue
+            idade = time.time() - nasceu(c["id"])
+            if c["id"] not in visto:
+                visto.add(c["id"])
+                linhas.append(f"canal ...{c['id'][-4:]} com {idade/60:.1f} min")
+                if idade < 3300 and len(visto) == 1:
+                    print("::notice::" + "%0A".join(linhas)); return
+            for m in api("GET", f"/channels/{c['id']}/messages?limit=5"):
+                if m["author"]["id"] == eu and m["id"] not in visto:
+                    visto.add(m["id"])
+                    textos = [x.get("content") for comp in m["components"] for x in comp.get("components", [])]
+                    linhas.append(f"aviso aos {(nasceu(m['id'])-nasceu(c['id']))/60:.2f} min do canal ...{c['id'][-4:]}: {textos} tipo {[x['type'] for x in m['components']]}")
+        if len([l for l in linhas if l.startswith("canal")]) > 1:
+            break
+        time.sleep(4)
+    print("::notice::" + "%0A".join(linhas))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--simular", action="store_true")
@@ -127,6 +153,8 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
+    if opcoes.apagar == "OLHAR":
+        return olhar(guild)
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
