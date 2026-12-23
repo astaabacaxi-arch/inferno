@@ -24,13 +24,13 @@ CANAIS_TEXTO = [
 # (nome, limite de pessoas; 0 = sem limite)
 CALLS = [
     ("Sangria", 2),
-    ("Degola", 3),
+    ("Profanação", 3),
     ("Carnificina", 4),
     ("Sacrifício", 5),
-    ("Vísceras", 6),
+    ("Possessão", 6),
     ("Esfolamento", 7),
-    ("Ossuário", 9),
-    ("Hecatombe", 0),
+    ("Cadafalso", 9),
+    ("Pandemônio", 0),
 ]
 ESTRUTURA = [
     ("Sepulcro", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
