@@ -229,7 +229,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         msgs = [self.msg(t) for t in ("bom dia", "gente", "alguém viu", "aquele filme", "ontem", "na tv")]
         for m in msgs:
             await self.satan.on_message(m)
-        self.assertEqual([m.delete.await_count for m in msgs], [0, 0, 0, 0, 0, 1])
+        self.assertEqual([m.delete.await_count for m in msgs], [0, 0, 0, 0, 1, 1])
         msgs[-1].author.timeout.assert_not_awaited()
 
 

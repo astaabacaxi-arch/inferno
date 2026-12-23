@@ -57,7 +57,7 @@ def api(metodo, rota, corpo=None):
     for _ in range(5):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read() or "null")
+                return json.load(resp)
         except urllib.error.HTTPError as erro:
             if erro.code == 429:
                 time.sleep(float(erro.headers.get("Retry-After", 5)))
@@ -96,29 +96,11 @@ def atualizar_palavras(guild, simular):
                f"e {len(filtro['regex_patterns'])} regex{'' if not regra or regra['enabled'] else ' (DESLIGADA)'}")
 
 
-def fechar_chat_das_calls(guild, simular, permissoes):
-    """Uma vez só: tira Enviar Mensagens do @everyone em cada call, sem mexer em mais nada."""
-    ENVIAR = 1 << 11
-    if simular:
-        avisar(f"pode editar permissões: {bool(permissoes & (8 | 1 << 28))}")
-    for canal in api("GET", f"/guilds/{guild}/channels"):
-        if canal["type"] not in (VOZ, 13):
-            continue
-        atual = next((o for o in canal["permission_overwrites"] if o["id"] == guild), {"allow": "0", "deny": "0"})
-        allow, deny = int(atual["allow"]), int(atual["deny"])
-        if not simular:
-            corpo = {"type": 0, "allow": str(allow & ~ENVIAR), "deny": str(deny | ENVIAR)}
-            api("PUT", f"/channels/{canal['id']}/permissions/{guild}", corpo)
-        avisar(f"{canal['name']}: {'fechado' if deny & ENVIAR else 'aberto'}{'' if simular else ' -> fechado'}"
-               f" (outras: +{allow & ~ENVIAR} -{deny & ~ENVIAR})")
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--simular", action="store_true")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
-    parser.add_argument("--calls", action="store_true")
     opcoes = parser.parse_args()
     simular = opcoes.simular
     if not os.getenv("DISCORD_TOKEN", "").strip():
@@ -130,8 +112,6 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
-    if opcoes.calls:
-        return fechar_chat_das_calls(guild, simular, int(alvos[0]["permissions"]))
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")

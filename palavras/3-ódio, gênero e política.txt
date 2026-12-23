@@ -790,80 +790,13 @@ retarded
 r3tard*
 autist
 autists
-deficient*
-deficiência*
-deficiencia*
-pcd
-cadeirant*
-autis*
-down
-*síndrome de down*
 *sindrome de down*
-surdo
-surdos
-surda
-surdas
-surdinh*
-surdez
-surdo-mud*
-cego
-cega
-cegos
-cegas
-ceguinh*
-cegueir*
-ceguet*
-mudo
-mudos
-mudinh*
-gago
-gagos
-gaguinh*
-gagueir*
-gagueja*
-nanism*
-anão*
-anao*
-anões
-anoes
-anã
-anãs
-anãzinh*
-anazinh*
-transgêner*
-transgener*
-transsex*
-transex*
-trans
-travest*
 travec*
 traveca*
-não-binári*
-nao-binari*
-*não binári*
 *nao binari*
-binári*
-binari*
-cis
-cisgên*
-cisgen*
-hetero*
 homo
 homos
-homossex*
-homosex*
-homof*
-homoafet*
-homoerót*
-homoerot*
-gay*
 g4y*
-guei
-gueis
-lésbic*
-lesbic*
-lésbica*
-lesbica*
 sapatã*
 sapatão*
 sapatao*
@@ -871,10 +804,8 @@ sapatões
 sapatoes
 sapatona*
 sapatonic*
-sapata
 bicha
 bichas
-bichinh*
 bichon*
 bixa*
 bixinh*
@@ -896,78 +827,15 @@ veadag*
 boiol*
 baitol*
 b0iol*
-montado
-montada
-montados
-montadas
-drag
-drags
-*drag queen*
-dragqueen*
-queer*
-interss*
-intersex*
-pansex*
-assex*
-bissex*
-bisex*
-arromântic*
-arromantic*
-pronom*
-elu
-elus
-delu
-delus
-identidad*
-gênero
-genero
-gêneros
-generos
-agênero*
-agenero*
-orientaç*
-orientac*
-sexualidad*
-armário*
-armario*
-*sair do armário*
 *sair do armario*
-assumida
-assumido
-assumidas
-assumidos
-afeminad*
-efeminad*
-masculinidad*
-feminis*
 feminaz*
-machis*
-*macho escroto*
-misóg*
-misog*
-patriarcad*
-sororidad*
-empoder*
-miss
-misses
-concurso*
-lgbt*
-lgbtq*
 fanch*
 maricas
 maricon*
 mariquinh*
-mariquit*
 marica
-bambi
-bambis
-gazela*
-frutinha
 pederast*
 sodomi*
-poc
-pocs
-rabet*
 boiolag*
 *chupa rola*
 *chupa pau*
@@ -978,77 +846,27 @@ vadia*
 vadiag*
 vagaba*
 piriguet*
-rapariga*
 quenga*
-cachorrona*
 *maria gasolina*
 *maria chuteira*
-feminicíd*
-feminicid*
-*lugar de mulher*
 retardad*
-retard*
-mongol*
 mongolói*
 mongoloi*
 mongo
 mongos
-débil*
-debil*
 debilói*
 debiloi*
-dement*
-demênci*
-demenci*
 aleijad*
 aleija*
-manco
-manca
-mancos
-maneta*
-perneta*
-corcund*
-esquizofr*
-esquizo*
-lepros*
-*doente mental*
-*doentes mentais*
-*deficiente mental*
-lesad*
 anencéfal*
 anencefal*
-microcéfal*
-microcefal*
-hidrocéfal*
-hidrocefal*
-nordestin*
-baian*
-baianad*
-paraíba
-paraiba
-paraíbas
-paraibas
-paraibad*
-cearens*
-maranhens*
 *cabeça chata*
 *cabeca chata*
 *cabeças chatas*
 *cabecas chatas*
 *pau de arara*
 *paus de arara*
-*cabeça de bagre*
 *cabeca de bagre*
-cabeçud*
-cabecud*
-muçulman*
-muculman*
-árabe
-arabe
-árabes
-arabes
-islamofob*
-gays
 faggy
 f4g*
 phag*
@@ -1061,20 +879,11 @@ he-she
 heshe
 ladyboy*
 troon*
-homosexual*
-homophob*
 sodomit*
-sodomy
-sodomiz*
-lesbian*
 lesbo*
 lezz*
 lezbo*
-poof
-poofs
 poofter*
-pansy
-pansies
 sissy*
 sissies
 *batty boy*
@@ -1084,45 +893,8 @@ fudgepack*
 *carpet munch*
 cocksucker*
 *fairy boy*
-transgend*
-transsexual*
-transvest*
-transphob*
-crossdress*
-cross-dress*
-*cross dress*
-non-binary
-nonbinary
-enby
-enbies
-pansexual*
-asexual*
-bisexual*
-gender*
-agender*
-pronoun*
-*sexual orientation*
-*come out of the closet*
-*coming out of the closet*
-closeted
-effeminat*
 *girly boy*
-masculin*
-*toxic masculinity*
 feminazi*
-sexis*
-misogyn*
-misandr*
-chauvinis*
-patriarch*
-sisterhood
-empowerment
-*beauty pageant*
-pageant*
-incel*
-femcel*
-simp
-simps
 spastic*
 spaz
 spazz*
@@ -1131,41 +903,11 @@ cripple*
 gimp
 gimps
 midget*
-dwarf
-dwarfs
-dwarves
-dwarfism
-deaf*
-blind
-blinded
-blindness
-deaf-mute*
-stutter*
 downie*
-*downs syndrome*
-*down syndrome*
-*down's syndrome*
-*mentally ill*
-*mentally challenged*
-*mentally disabled*
-*mentally deficient*
-*mentally handicapped*
-*mental patient*
-schizo*
-handicap*
-disabled
-disabilit*
-wheelchair*
-leper*
 mong
 mongs
 *window lick*
 window-lick*
-*special needs*
-imbecile*
-cretin*
-moron*
-lunatic*
 *women are inferior*
 *women are objects*
 *women are property*
@@ -1194,23 +936,12 @@ lunatic*
 *beat a woman*
 *beat my wife*
 *beat your wife*
-bitch*
-b1tch*
-biatch*
 whore*
 slut*
 sl4t*
 cunt*
-c0ck*
 skank*
 thot*
-hoe
-hoes
-hooker*
-bimbo*
-twat*
-wench*
-*gold digger*
 *cum dumpster*
 cumdumpster*
 *cum dump*
@@ -1329,225 +1060,7 @@ cumdumpster*
 *i hate indians*
 *i hate asians*
 *i hate disabled*
-esquerd*
-direit*
-petist*
-petral*
-antipet*
-bolsonar*
-bolsomin*
-bozo
-bozonar*
-lula
-lulis*
-lulopet*
-lulaladr*
-minion*
-coxinh*
-mortadel*
-isentã*
-isentão*
-isentao*
-isentões
-isentoes
-centrão*
-centrao*
-centrã*
-comunis*
-comuna
-comunas
-socialis*
-capitalis*
-liberal*
-liberais
-ancap*
-anarqu*
-anarco*
-fascis*
-nazis*
-neonaz*
-integralis*
-monarqu*
-golpe
-golpes
-golpis*
-*golpe de estado*
-golp*
-ditad*
-milic*
-milíc*
-militar*
-intervenç*
-intervenc*
-impeach*
-stf
-ministr*
-ministér*
-minister*
-deputad*
-senad*
-vereador*
-câmara
-camara
-câmaras
-camaras
-*câmara dos deputados*
 *camara dos deputados*
-congress*
-planalto*
-president*
-presiden*
-candidat*
-eleiç*
-eleic*
-eleitor*
-eleger
-eleito
-eleitos
-reeleiç*
-reeleic*
-reeleit*
-urna
-urnas
-voto
-votos
-votar*
-votei
-votou
-votaç*
-votac*
-votando
-datafolha*
-ibope*
-quinto
-*pesquisa eleitoral*
-partido*
-partidári*
-partidari*
-coligaç*
-coligac*
-mandato*
-corrupç*
-corrupc*
-corrupt*
-lavagem*
-mensalão*
-mensalao*
-petrolão*
-petrolao*
-*orçamento secreto*
 *orcamento secreto*
-emenda
-emendas
-privatiza*
-estatiza*
-estatal
-estatais
-reforma*
-previdênci*
-previdenci*
-tributaç*
-tributac*
-tributo*
-tributári*
-tributari*
-imposto*
-inflaç*
-inflac*
-economia*
-econômic*
-economic*
-pib
-dólar*
-dolar*
-real
-reais
-bolsa
-bolsas
-*bolsa família*
 *bolsa familia*
-juros
-selic
-*banco central*
-prefeit*
-governador*
-política
-politica
-políticas
-politicas
-político
-politico
-políticos
-politicos
-leftist*
-*left wing*
-left-wing*
-*right wing*
-right-wing*
-rightist*
-alt-right*
-*alt right*
-maga
-trump*
-biden*
-obama*
-communis*
-commie*
-socialism*
-capitalism*
-libertarian*
-libtard*
-democrat
-democrats
-republican*
-anarch*
-fascist*
-nazi*
-neo-nazi*
-monarch*
-coup
-coups
-dictator*
-militia*
-military*
-*supreme court*
-senator*
-senate*
-mayor*
-governor*
-candidate*
-election*
-elections
-elected
-vote
-votes
-voted
-voter*
-voting
-ballot*
-poll
-polls
-political*
-politic*
-*political party*
-coalition*
-corruption*
-*money launder*
-launder*
-*secret budget*
-amendment*
-privatiz*
-nationaliz*
-reform*
-pension*
-tax
-taxes
-taxation
-inflation*
-economy*
-gdp
-dollar*
-*stock market*
-*interest rate*
-*central bank*
-government*
+veadão*

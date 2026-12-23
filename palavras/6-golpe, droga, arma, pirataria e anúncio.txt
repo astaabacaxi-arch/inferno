@@ -743,13 +743,9 @@ dodi-repack*
 dodi
 elamigos*
 skidrow*
-codex
-empress
 repack*
 keygen*
 crackead*
-cracke*
-crack
 crackz
 ativador*
 streamtape*
@@ -788,7 +784,6 @@ upfiles*
 filedot*
 fileport*
 mega4up*
-kraken
 fastupload*
 hupload*
 doodstream*
@@ -806,20 +801,11 @@ smashystr*
 moviesapi*
 superembed*
 vidlink*
-tmdb
-letterbox*
-anilist*
-myanimelist*
-anime-planet*
-kitsu
 mangadex*
 mangaplus*
 comick*
-tapas
-webtoon*
 novelupdat*
 royalroad*
-*royal road*
 wuxiaworld*
 lightnovelw*
 asurascan*
@@ -831,32 +817,25 @@ voidscan*
 olympustaff*
 luxura*
 toonily*
-manhwa*
 scanlat*
 batoto*
 tachiyomi*
 mihon
-paperback
 suwayomi*
 kavita
-calibre*
 readarr*
 prowlarr*
 sonarr*
 radarr*
 jellyfin*
-plex
 emby
 stremio*
-kodi
 *real debrid*
 realdebrid*
 real-debrid*
 alldebrid*
 premiumiz*
 seedbox*
-deluge
-transmission
 bitcomet*
 vuze
 frostwire*
@@ -865,24 +844,15 @@ ed2k*
 dc++
 soulseek*
 nicotine+
-*direct download*
-*download direto*
 ddl
 warez*
 abandonwar*
-gog
 *steam unlocked*
 steamunlock*
 *epic unlocked*
 xatab*
-rune
 razor1911*
-reloaded
-hoodlum
-prophet
-plaza
 tenoke*
-goldberg
 online-fix*
 onlinefix*
 *online fix*
@@ -897,13 +867,7 @@ denuvo*
 bypass*
 piratead*
 pirataria*
-pirata
-piratas
-pirate*
-piracy
-cracked
 *crack download*
-*free download*
 *download grátis*
 *download gratis*
 *baixar grátis*
@@ -946,57 +910,19 @@ cracked
 *nitro de graca*
 *steam grátis*
 *steam gratis*
-sorteio*
-sortear*
 giveaway*
-resgat*
-claim*
-*clique aqui*
-*clica aqui*
-*clique no link*
-*clica no link*
-afiliad*
 *ref link*
 *link de afiliado*
-indicação
-indicacao
-indicações
-indicacoes
-cupom*
-cupons
-desconto*
-promoção
-promocao
-promoções
-promocoes
-promo
-promos
-promover*
-promocional
-promocionais
-*black friday*
-script*
-cheat*
-hack*
 aimbot*
 wallhack*
 *wall hack*
-esp
-*mod menu*
 modmenu*
-macro
-macros
-robux*
-v-bucks*
-vbucks*
 *fifa coins*
 *free fire diamante*
 *diamantes free fire*
 *diamantes de graça*
 *diamantes de graca*
-primogem*
 *uc pubg*
-genshin*
 *conta grátis*
 *conta gratis*
 *conta de graça*
@@ -1012,33 +938,19 @@ genshin*
 *trocar conta*
 *troco conta*
 *venda de conta*
-revend*
 btc
 bitcoin*
 ethereum*
-eth
-solana*
 usdt
-cripto
-criptos
 criptomoed*
-criptoativ*
 altcoin*
 shitcoin*
 memecoin*
-*meme coin*
 blockchain*
 nft
 nfts
 airdrop*
 staking
-yield
-farm
-farms
-farmar
-farmando
-defi
-exchange*
 binance*
 bybit*
 okx
@@ -1046,98 +958,27 @@ kucoin*
 metamask*
 *trust wallet*
 *phantom wallet*
-wallet*
-carteira*
-seed
-seeds
 *frase semente*
 *seed phrase*
 *private key*
 *chave privada*
-satoshi*
-halving*
-mineração
-mineracao
-minerar
-minerando
-minerador*
-rig
-rigs
-*placa de vídeo*
 *placa de video*
-*placas de vídeo*
 *placas de video*
-gpu
-gpus
-bet
-bets
 betano*
 bet365*
 sportingbet*
 pixbet*
 betfair*
-aposta*
-apostei
-apostou
 cassino*
 caça-níque*
 caca-nique*
-roleta*
 tigrinho*
 *fortune tiger*
 *fortune ox*
 *fortune rabbit*
 *jogo do tigre*
 aviator*
-blaze
-*jogo do bicho*
-loteri*
-*mega sena*
-mega-sena
-quina
-lotofácil*
-lotofacil*
-telegram*
-whatsapp*
-whats
-zap
-zapzap*
-insta
-instagram*
-tiktok*
-*tik tok*
-kwai*
-youtub*
-twitch*
-kick
-face
-facebook*
-grupo
-grupos
-grupinh*
-canal
-canais
-comunidad*
 *servidor parceiro*
-parceria*
-divulg*
-crescimento*
-seguidor*
-inscrit*
-views
-like
-likes
-comenta
-compartilh*
-engaj*
-impulsion*
-tráfego*
-trafego*
-ads
-anúncio*
-anuncio*
-anunci*
-patrocin*
 swat*
 iptv*
 selfbot*
@@ -1157,17 +998,11 @@ prensado*
 *receita azul*
 cpf
 cpfs
-rg
-cnh
 cnpj
 dox*
-exposed*
 clonad*
 clonar*
 estelionat*
-fraud*
-golpist*
-falsific*
 phish*
 keylog*
 malware*
@@ -1178,13 +1013,7 @@ botnet*
 ddos*
 stealer*
 grabber*
-droga
-drogas
-drogad*
-drogar*
 traficant*
-tráfico*
-trafico*
 maconh*
 m4conh*
 maconheir*
@@ -1198,8 +1027,6 @@ cocain*
 *pó de dez*
 *po de dez*
 crackudo*
-heroína*
-heroina*
 metanfet*
 anfetamin*
 ketamin*
@@ -1218,10 +1045,7 @@ lanca-perfume
 *k2 k9*
 rivotril*
 clonazepam*
-ritalin*
 venvanse*
-narcótic*
-narcotic*
 entorpecent*
 narcotráf*
 narcotraf*
@@ -1229,14 +1053,9 @@ narcotraf*
 anabolizant*
 cytotec*
 misoprostol*
-arma
-armas
-armament*
-armamento*
 pistola*
 revólver*
 revolver*
-fuzil*
 fuzis
 glock*
 munição
@@ -1249,107 +1068,43 @@ espingard*
 escopet*
 granada*
 silenciador*
-explosiv*
 dinamit*
 rifle*
 *calibre 38*
 *calibre 12*
 molotov*
-pólvora*
-polvora*
 *nitro for free*
-*free account*
-*free accounts*
-*free money*
-*free cash*
-*free crypto*
-*free iphone*
 *free v bucks*
-*free skins*
-*free gems*
-*free diamonds*
 *free gift card*
 *steam gift card*
 *steam key*
-redeem*
-*click here*
-*click the link*
 *click this link*
 *link shortener*
-affiliate*
-referral*
 *use my code*
-coupon*
-discount*
 *promo code*
-*sale ends*
 *limited time offer*
 *account rental*
-*rent account*
 *rent accounts*
-*rent my account*
 *sell account*
 *sell accounts*
 *sell my account*
 *selling account*
 *selling accounts*
 *selling my account*
-*buy account*
 *buy accounts*
-*buy my account*
 *buying account*
 *buying accounts*
 *buying my account*
-*trade account*
 *trade accounts*
-*trade my account*
-*trading account*
 *trading accounts*
-*trading my account*
-resell*
-resale*
 crypto*
 *recovery phrase*
-*mining rig*
-*crypto mining*
-*graphics card*
-*video card*
-betting
 gambl*
-casino*
-slots
-jackpot*
-lottery*
 sportsbook*
-*sports betting*
-poker
-roulette*
-group
-groups
-groupchat*
-channel
-channels
 *partner server*
-partnership*
-advertis*
-promote
-promotes
-promoting
-growth
-followers
-subscribers
-subscribe*
-*share this*
-*sharing is*
-engagement
 *boosting service*
-*web traffic*
-sponsor*
 *link in bio*
 *link in my bio*
-*check my bio*
-*check my profile*
-*check my channel*
 *dm me for*
 *dm for info*
 *dm for price*
@@ -1357,20 +1112,10 @@ sponsor*
 *dm for promo*
 *join my server*
 *join my discord*
-*join my group*
 *join my channel*
 *join my telegram*
-*follow me*
-*follow my*
 *follow for follow*
-f4f
-l4l
-facebook
-snapchat
 cashapp*
-*cash app*
-venmo*
-paypal*
 *leak your address*
 *leak your info*
 *leak your ip*
@@ -1397,19 +1142,13 @@ paypal*
 *leak their dox*
 *your home address*
 *your ip address*
-*your phone number*
 *your social security*
-*your full name is*
 *his home address*
 *his ip address*
-*his phone number*
 *his social security*
-*his full name is*
 *her home address*
 *her ip address*
-*her phone number*
 *her social security*
-*her full name is*
 *found your address*
 *found your ip*
 *found your house*
@@ -1438,8 +1177,6 @@ paypal*
 *ip puller*
 *ip stresser*
 *ip booter*
-*credit card*
-*debit card*
 *stolen card*
 *stolen cards*
 *stolen account*
@@ -1501,7 +1238,6 @@ cocaine*
 meth
 methamph*
 heroin
-heroine
 fentanyl*
 shrooms
 xanax*
@@ -1510,24 +1246,14 @@ percocet*
 oxycodon*
 oxycontin*
 opioid*
-opium*
 hashish*
-drug
-drugs
-druggie*
 *drug dealer*
-ketamine*
 *lean cup*
 codeine*
-morphine*
-steroid*
 *abortion pill*
 *plug for weed*
 *plug for drugs*
 *plug for pills*
-gun
-guns
-gunman
 firearm*
 shotgun*
 ar-15*
@@ -1537,15 +1263,10 @@ ak-47*
 ammo
 ammunition*
 silencer*
-suppressor*
-grenade*
-explosive*
-dynamite*
 *ghost gun*
 *3d printed gun*
 *machine gun*
 machinegun*
-submachine*
-weapon*
-gunpowder*
 handgun*
+clonag*
+fuzil

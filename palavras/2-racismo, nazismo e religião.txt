@@ -570,27 +570,8 @@ cvlt
 *viva o isis*
 *viva a al qaeda*
 *viva o hamas*
-negr*
-neguinh*
-negão*
-negao*
-negona*
-negões
-negoes
-nego
-nega
-denegr*
 n3gr*
 *n e g r o*
-preto
-preta
-pretos
-pretas
-pretinh*
-pretã*
-pretao
-pretõ*
-pretona*
 crioul*
 crioll*
 cri0ul*
@@ -600,146 +581,24 @@ m4c*
 mac4*
 *m a c a c o*
 macacad*
-gorila*
-chimpanz*
-orangotang*
-símio*
-simio*
-primata*
-babuín*
-babuin*
-afro
-afros
-afrodesc*
-afro-*
-afrobras*
-afroamer*
-*afro hair*
-quilomb*
-mestiç*
-mestic*
 mulat*
-moren*
 escurinh*
-sará
-sarará*
-sarara*
 *cabelo ruim*
-*cabelo crespo*
-*cabelo duro*
 *cabelo bombril*
 pixaim*
-bombril*
-cresp*
-*black power*
-trança*
-trancinh*
-dread*
-rastafar*
-nagô*
-nago*
-axé
-axe
-candombl*
-umband*
-macumb*
-terreir*
-orixá*
-orixa*
-exu
-exus
-pombagira*
-*pomba gira*
-pomba-gira
-iemanj*
-yemanj*
-ogum
-xangô*
-xango*
-oxum
-oxal*
-iansã*
-iansa*
-nanã
-obalu*
-oxumar*
-logun*
-ewá
-ewa
-obá
-indígen*
-indigen*
-índio
-indio
-índios
-indios
-índia
-india
-índias
-indias
-indiozinh*
-indiazinh*
-aldeia*
-tribo*
-tribal*
-etnia*
-étnic*
-etnic*
-racis*
-racial*
-discrimina*
-preconceit*
-segreg*
-cota
-cotas
-cotist*
-periferi*
-favel*
-comunidad*
-gring*
-estrangeir*
-imigrant*
-migrant*
-refugiad*
-retirant*
 tiçã*
 tição*
 ticao*
 tizi*
-cafuz*
-mameluc*
 bugre*
-cigan*
 senzala*
-escravi*
-escravo*
-escrava*
-escravag*
-escraviz*
 chibat*
-chicote*
-pelourinho*
-capataz*
-feitor
 mucama*
-*ama de leite*
 beiçud*
 beicud*
 beiçol*
 beicol*
 *nariz de batata*
-*cor de burro*
-*cor de cocô*
-*cor de coco*
-*cor de merda*
-*da cor do pecado*
-*mercado negro*
-*lista negra*
-*ovelha negra*
-*inveja branca*
-japa
-japas
-japinh*
 *japonês de quinta*
 *japones de quinta*
 *xing ling*
@@ -750,19 +609,6 @@ xing-ling
 *coreano de araque*
 *olho puxado*
 *olhos puxados*
-puxadinho
-judeu*
-judeus
-judia
-judias
-judaic*
-judiaria*
-judiaç*
-judiac*
-semita*
-antissemit*
-anti-semit*
-sionis*
 nazi*
 nazis*
 neonaz*
@@ -774,21 +620,10 @@ suastic*
 holocaust*
 auschwitz*
 gestapo*
-ariano*
-ariana*
 supremacist*
 *supremacia branca*
 branquel*
-branquinh*
 *ku klux*
-fascis*
-mussolini*
-xenofob*
-xenófob*
-mongol*
-palmiteir*
-palmitag*
-*pele escura*
 *cabelo de preto*
 *cabelo de negro*
 *cabelo de palha de aço*
@@ -809,8 +644,6 @@ chinamen
 gook*
 jap
 japs
-nip
-nips
 paki
 pakis
 *camel jockey*
@@ -820,18 +653,9 @@ kike*
 k1ke*
 hymie*
 jewboy*
-jew
-jews
-jewish*
-jewess*
 yid
 yids
 heeb*
-goy
-goyim
-gypsy
-gypsies
-gyppo*
 gypped
 redskin*
 squaw*
@@ -840,32 +664,20 @@ darkie*
 darky
 darkies
 pickaninn*
-sambo*
 jigaboo*
 jiggaboo*
 *jungle bunn*
 *porch monk*
-monkey
-monkeys
-ape
-apes
-gorilla*
-chimp*
-baboon*
-primate*
-simian*
 mulatto*
 half-breed*
 halfbreed*
 *half breed*
 octoroon*
 quadroon*
-mudblood*
 honky
 honkies
 whitey
 cracka*
-redneck*
 *white trash*
 zipperhead*
 *slant eye*
@@ -882,88 +694,25 @@ wops
 dago
 dagos
 polack*
-kraut*
 wog
 wogs
 golliwog*
-abbo
-abbos
-abo
-abos
-coolie*
 kaffir*
 kafir*
 *uncle tom*
 *aunt jemima*
 *house slave*
 *field slave*
-slave
-slaves
-slavery
-slavemaster*
 *slave owner*
 *cotton pick*
 *pick cotton*
 *picking cotton*
-plantation*
 *watermelon and*
 *fried chicken and*
-*colored people*
-*colored folk*
-*colored folks*
-*colored guy*
-*colored girl*
-*colored man*
-*colored woman*
-*coloured people*
-*black people*
-*black guy*
-*black guys*
-*black man*
-*black men*
-*black girl*
-*black girls*
-*black woman*
-*black women*
 *black bastard*
 *black bitch*
-*black kid*
-*black kids*
-blacks
 blackie*
-blacky
-*brownie people*
-*brown people*
-*white people*
-nappy*
-*kinky hair*
-*bad hair*
-braids
-cornrow*
-dreadlock*
-voodoo*
-*witch doctor*
-indigenous*
-*native american*
-*red indian*
-tribe*
-ethnic*
-discriminat*
-prejudice
-prejudiced
-prejudices
-bigot*
-*racial quota*
-*affirmative action*
-slum
-slums
-ghetto*
-communit*
-foreigner*
-immigrant*
-refugee*
 *illegal alien*
-illegals
 *border hopper*
 *anchor baby*
 *anchor babies*
@@ -971,21 +720,16 @@ aryan*
 swastika*
 *third reich*
 *fourth reich*
-fuhrer*
-führer*
 *ss officer*
-klan
 klans*
 *kkk rally*
 *white suprem*
 *white nationalis*
-*white race*
 *white ethnostate*
 ethnostate*
 *gas the*
 *gas chamber*
 gaschamber*
-genocid*
 *ethnic cleans*
 racemix*
 *race traitor*
@@ -999,7 +743,6 @@ racemix*
 *go back to where you came*
 *inferior race*
 *superior race*
-*master race*
 subhuman*
 sub-human*
 *jewish question*
@@ -1009,318 +752,8 @@ sub-human*
 *jews did*
 holohoax*
 *6 million wasn't enough*
-xenophob*
-antisemit*
-zionis*
 skinhead*
 *neo nazi*
 *mein kampf*
-deus
-deuses
-deusa*
-jesus
-crista*
-cristã*
-cristo
-cristianism*
-católic*
-catolic*
-catolicism*
-evangel*
-evangél*
-crente*
-protestant*
-pastor*
-bispo*
-bispa*
-arcebisp*
-padre*
-*papa francisco*
-freira*
-freire
-igreja*
-missa
-missas
-culto
-cultos
-bíblia*
-biblia*
-bíblic*
-biblic*
-apocalip*
-pecad*
-oração*
-oracao*
-orações
-oracoes
-orar
-orando
-orem
-rezar*
-reza
-rezas
-rezando
-rezo
-rezei
-terço
-terco
-terços
-tercos
-santo
-santos
-santa
-santas
-santinh*
-virgem*
-virgens
-*nossa senhora*
-*são jorge*
 *sao jorge*
-promessa*
-dízim*
-dizim*
-oferta*
-doutrin*
-seita*
-*testemunha de jeová*
-*testemunha de jeova*
-*testemunhas de jeová*
-*testemunhas de jeova*
-jeov*
-mórmon*
-mormon*
-adventis*
-batista*
-assembleia*
-assembléia*
-universal
-iurd
-neopentec*
-pentecost*
-judaísm*
-judaism*
-sinagog*
-rabino*
-torá
-tora
-kosher
-muçulman*
-muculman*
-islã*
-islam*
-islâm*
-mesquita*
-corão*
-corao*
-alcor*
-ramadã*
-ramada*
-ramada
-xiita*
-sunit*
-*hare krishna*
-budis*
-hindu*
-ateu
-ateus
-ateia
-ateísm*
-ateism*
-agnós*
-agnos*
-cétic*
-cetic*
-*terra plan*
-terraplan*
-conspira*
-*teoria da conspiraç*
-*teoria da conspirac*
-illuminat*
-biluminat*
-nwo
-*nova ordem mundial*
-*deep state*
-chemtrail*
-*hollow earth*
-*terra oca*
-ufo
-ufos
-ufolog*
-ovni*
-extraterrestr*
-alienígen*
-alienigen*
-abduç*
-abduc*
-abduzid*
-*área 51*
-*area 51*
-roswell*
-*crop circle*
-fantasm*
-assombr*
-espírit*
-espirit*
-alma
-almas
-umbral*
-mediun*
-médium
-médiuns
-mediuns
-vidente*
-cartomant*
-tarô
-taro
-tarot*
-horóscop*
-horoscop*
-signo*
-astrolog*
-astrólog*
-ascendent*
-*mapa astral*
-retrógrad*
-retrograd*
-cristal*
-cristais
-energia*
-energétic*
-energetic*
-vibraç*
-vibrac*
-chakra*
-aura
-auras
-reiki*
-ayurved*
-homeopat*
-florais
-benzed*
-benziment*
-benzer
-simpatia*
-mandinga*
-feitiç*
-feitic*
-feiticeir*
-bruxa*
-bruxo*
-wicca*
-satanis*
-satânic*
-satanic*
-lúcifer*
-lucifer*
-ocultis*
-ocult*
-maçonar*
-maconar*
-maçom
-macom
-maçons
-macons
-maçônic*
-maconic*
-rosacruz*
-*rosa cruz*
-god
-gods
-goddess*
-christ
-christian*
-catholic*
-evangelic*
-believer*
-bishop*
-priest*
-nun
-nuns
-church*
-*holy mass*
-holy
-cult
-cults
-bible*
-biblical*
-gospel*
-apocalyp*
-sin
-sins
-sinner*
-pray
-prays
-prayer*
-praying
-prayed
-rosary
-saint*
-*virgin mary*
-*our lady*
-tithe*
-*church offering*
-doctrine*
-sect
-sects
-jehovah*
-adventist*
-baptist*
-*assembly of god*
-*assemblies of god*
-jewish
-judais*
-synagog*
-rabbi
-rabbis
-torah*
-muslim*
-mosque*
-quran*
-koran*
-ramadan*
-shia
-shiite*
-sunni*
-buddh*
-atheis*
-agnostic*
-skeptic*
-*flat earth*
-flatearth*
-conspirac*
-*new world order*
-ufology
-extraterrestrial*
-alien
-aliens
-abduct*
-*crop circles*
-ghost*
-haunted
-haunting*
-spirit*
-soul
-souls
-psychic*
-*fortune teller*
-clairvoyan*
-horoscope*
-zodiac*
-*birth chart*
-retrograde*
-crystal*
-energy
-vibration*
-homeopath*
-healer*
-*folk medicine*
-spell
-spells
-hexed
-witch*
-wiccan*
-occult*
-freemason*
-masonic*
-rosicruc*
-*devil worship*
+sambo

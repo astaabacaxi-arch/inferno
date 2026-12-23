@@ -21,15 +21,11 @@ CARMIM = 0x821116
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
-Eu vim parar aqui por ter falado o que não devia lá em cima, então ninguém precisa me pedir licença para abrir a boca.
+No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.
 
-Lá fora você mede cada palavra para não perder um emprego, um amigo ou um lugar na mesa. Aqui você pode falar do que te dá raiva, do que te dá vergonha e do que nunca contou a ninguém, do jeito que sair."""
-LUGARES_PAINEL = """\
-**Confessionário**
-O que está pesando você larga aqui embaixo. A cada hora eu queimo tudo o que foi escrito, e quem chega depois não encontra nada do que você contou.
+Não tenha medo de ser banido ou silenciado, Não existem cargos, hierarquias ou privilégios, Todos são iguais.
 
-**Abatedouro**
-É onde se fala em voz alta. Cada sala aguenta um número de almas, então escolha pelo tanto de gente que você quer que escute."""
+O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras? É isso que vamos descobrir."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
@@ -60,8 +56,6 @@ def painel():
             discord.ui.TextDisplay(TITULO_PAINEL),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
             discord.ui.TextDisplay(TEXTO_PAINEL),
-            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(LUGARES_PAINEL),
             accent_colour=CARMIM,
         )
     )
