@@ -12,6 +12,12 @@ _LETRA_REPETIDA = re.compile(r"(.)\1+")
 _UNIDADE_REPETIDA = re.compile(r"(.+?)\1+")
 
 _RISADA = re.compile(r"k|k[as]|[as]k|h[aeiu]h?|[aeu]h|rs|(?=.*k.*k)[kasj]{3,}|(?=.*h)[aush]{3,}")
+# respostas de conversa, já reduzidas: repetir "sim" é normal, repetir "lixo" não
+_COMUNS = frozenset(
+    "s n sim nao oi ola opa eae salve e eu ta ata ok blz vlw obg sei nada tb tbm vdd "
+    "ue hm hum uhum aham q que oq qual quem como ? yes yeah no hi hey lol what why".split()
+)
+_TECLADO = re.compile(r"[bcdfghjklmnpqrstvwxz]{5,}")
 
 
 def _limpar(texto):
@@ -34,15 +40,25 @@ def _reduzir(texto):
     return inteiro.group(1) if inteiro else texto
 
 
+def _palavra(p):
+    """Letras batidas no teclado (jdhfks, sdkfjh) contam todas como a mesma palavra."""
+    p = _reduzir(p)
+    return "#" if _TECLADO.search(p) and not _RISADA.fullmatch(p) else p
+
+
+def _folga(sig):
+    return 3 if _RISADA.fullmatch(sig) else 1.5 if sig in _COMUNS else 1
+
+
 def assinatura(texto):
     limpo = _limpar(texto)
     if sum(ch.isalpha() for ch in limpo) >= 3:
         limpo = "".join(ch for ch in limpo if not ch.isdigit())
-    palavras = dict.fromkeys(_reduzir(p) for p in limpo.split())
+    palavras = dict.fromkeys(_palavra(p) for p in limpo.split())
     return _reduzir("".join(palavras)) or texto.strip().lower()
 
 
-def em_loop(texto, minimo=8):
+def em_loop(texto, minimo=6):
     palavras = [_reduzir(p) for p in _limpar(texto).split()]
     if len(palavras) >= minimo:
         palavra, vezes = Counter(palavras).most_common(1)[0]
@@ -57,16 +73,21 @@ def em_loop(texto, minimo=8):
 class _Usuario:
     ritmo: deque = field(default_factory=deque)
     bloqueado_ate: float = 0.0
+    estouros: int = 0
     historico: deque = field(default_factory=lambda: deque(maxlen=60))
     visto: float = 0.0
 
 
 class AntiFlood:
 
-    RITMO = (5, 5)
-    COOLDOWN = 10
-    REPETIDA = ((3, 60), (6, 600))
-    GRUPO = ((6, 30), (12, 300))
+    # (quantas passam, em quantos segundos)
+    RITMO = ((4, 5), (10, 30))
+    COOLDOWN = 15  # dobra a cada novo estouro
+    COOLDOWN_MAXIMO = 120
+    PERDAO = 300  # tempo sem estourar que zera a dobra
+    REPETIDA = ((2, 60), (4, 600))
+    CURTAS = (4, 30)  # mensagens de até 6 letras, mesmo que diferentes
+    GRUPO = ((4, 30), (8, 300))
     SEMELHANCA = 0.85
 
     def __init__(self, clock=time.monotonic):
@@ -87,7 +108,7 @@ class AntiFlood:
         if sig:
             u.historico.append((agora, sig))
 
-        folga = 2 if _RISADA.fullmatch(sig) else 1
+        folga = _folga(sig)
         motivo = ""
         if self._ritmo_estourou(u, agora):
             motivo = "flood"
@@ -98,6 +119,8 @@ class AntiFlood:
             for limite, janela in self.REPETIDA
         ):
             motivo = "repetida"
+        elif self._curtas_demais(u, sig, agora):
+            motivo = "curtas em sequência"
         if sig and self._grupo_estourou(canal_id, sig, usuario_id, agora, folga) and not motivo:
             motivo = "flood em grupo"
         return motivo
@@ -108,9 +131,24 @@ class AntiFlood:
             u.historico.popleft()
         return [h for h in u.historico if h[1] == sig or self._parecidas(h[1], sig)]
 
+    def _curtas_demais(self, u, sig, agora):
+        def curta(s):
+            return 0 < len(s) <= 6 and _folga(s) == 1
+
+        limite, janela = self.CURTAS
+        # a mensagem atual já está no histórico
+        return curta(sig) and sum(1 for t, s in u.historico if t > agora - janela and curta(s)) > limite
+
     def _parecidas(self, a, b):
-        if min(len(a), len(b)) < 6 or ":" in a or ":" in b:
+        if ":" in a or ":" in b:
             return False
+        if min(len(a), len(b)) < 6:  # aaa, ass, aas, asas: as mesmas poucas letras
+            letras_a, letras_b = set(a), set(b)
+            return (
+                max(len(letras_a), len(letras_b)) <= 3
+                and (letras_a <= letras_b or letras_b <= letras_a)
+                and _folga(a) == _folga(b) == 1
+            )
         comparador = SequenceMatcher(None, a, b, autojunk=False)
         return (
             comparador.real_quick_ratio() >= self.SEMELHANCA
@@ -121,12 +159,14 @@ class AntiFlood:
     def _ritmo_estourou(self, u, agora):
         if agora < u.bloqueado_ate:
             return True
-        limite, janela = self.RITMO
-        while u.ritmo and u.ritmo[0] <= agora - janela:
+        while u.ritmo and u.ritmo[0] <= agora - max(j for _, j in self.RITMO):
             u.ritmo.popleft()
-        if len(u.ritmo) >= limite:
+        if any(sum(1 for t in u.ritmo if t > agora - janela) >= limite for limite, janela in self.RITMO):
             u.ritmo.clear()
-            u.bloqueado_ate = agora + self.COOLDOWN
+            if agora > u.bloqueado_ate + self.PERDAO:
+                u.estouros = 0
+            u.bloqueado_ate = agora + min(self.COOLDOWN * 2**u.estouros, self.COOLDOWN_MAXIMO)
+            u.estouros += 1
             return True
         u.ritmo.append(agora)
         return False

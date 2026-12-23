@@ -621,253 +621,16 @@ tcctwt
 *hope you die*
 *shoot you in*
 gore*
-sangue*
-sangrent*
-sangrand*
-sangrou
-sangra
-sangram
-sangrar
-sangramento*
-sanguinári*
-sanguinari*
-ensanguentad*
-hemorrag*
-tripas
-intestin*
-víscer*
-viscer*
-vicer*
-miolo*
-cérebr*
-cerebr*
-crani*
-crânio*
-cranio*
-osso
-ossos
-ossada*
-ossinho*
-fratur*
 decapit*
 degol*
 esquartej*
 mutila*
-amputa*
-necros*
-gangren*
-putref*
-decompost*
-decomposiç*
-decomposic*
-larva*
-verme
-vermes
-cadáver*
-cadaver*
-defunt*
-mort*
-morreu
-morrendo
-morreram
-morri
-matou
-matando
-mataram
-assassin*
-homicíd*
-homicid*
 chacin*
 massacr*
-atentad*
-execuç*
-execuc*
-executad*
-executar*
-balead*
-balear*
-*tiro na cabeça*
 *tiro na cabeca*
-tiroteio*
-headshot*
-atropel*
-esmagad*
-esmagar*
-queimad*
-queimadura*
-explosã*
-explosa*
-explosões
-explosoes
-explodir*
-explodiu
-bomba
-bombas
-bombinha*
-bombard*
-míssil*
-missil*
-mísseis
-misseis
-artilharia*
-trincheira*
-frontline*
-drone*
-combate*
-soldad*
-ferid*
-feriment*
-estilhaç*
-estilhac*
-uti
-autópsi*
-autopsi*
-necropsia*
-iml
-caixão*
-caixao*
-caixões
-caixoes
-velóri*
-velori*
-enterro*
-enterrad*
-cemitéri*
-cemiteri*
-cova
-covas
-cremaç*
-cremac*
-cremad*
-abate
-abatid*
-abatedour*
-matadour*
-frigorífic*
-frigorific*
-caçador*
-cacador*
-carcaç*
-carcac*
-*carne viva*
-*animal morto*
-*cachorro morto*
-*gato morto*
-desastre*
-naufrági*
-naufragi*
-naufrag*
-*queda de avião*
 *queda de aviao*
-incêndi*
-incendi*
-desabament*
-terremot*
-tsunami*
-enchente*
-deslizament*
-acidente*
-choque*
-eletrocutad*
-afogad*
-afogament*
-engasg*
-sufocament*
-sufocad*
 estrangulad*
-estrangulament*
 esfaque*
-facad*
-faca
-facas
-facão
-facao
-facões
-facoes
-*corte profundo*
-cortad*
-rasgad*
-*tripas de fora*
-*olho saltado*
-dente
-dentes
-dentada*
-mandíbula*
-mandibula*
-maxilar*
-coluna
-colunas
-vértebra*
-vertebra*
-medula*
-tendão*
-tendao*
-tendões
-tendoes
-ligamento*
-músculo*
-musculo*
-pele
-peles
-*couro cabeludo*
-escalp*
-cicatriz*
-sutura*
-pontos
-pus
-abscess*
-infecç*
-infecc*
-septic*
-tétano*
-tetano*
-cisto*
-tumor*
-câncer*
-cancer*
-quimio*
-biópsia*
-biopsia*
-dreno*
-sonda
-sondas
-cateter*
-agulha*
-injeç*
-injec*
-seringa*
-soro
-transfus*
-prótese*
-protese*
-próteses
-proteses
-*membro fantasma*
-cadeirant*
-maca
-macas
-macabr*
-bizarr*
-nojeira*
-nojent*
-nojo
-croacante*
-crocante*
-ameaç*
-ameac*
-tortur*
-espanc*
-linch*
-fuzilad*
-fuzilar*
-fuzilament*
-metralh*
-sequestr*
-refém
-refem
-reféns
-refens
-terroris*
 estrip*
 empal*
 desmembr*
@@ -877,231 +640,53 @@ genocid*
 snuff*
 matança*
 matanca*
-matador*
-pistoleir*
 jagunç*
 jagunc*
-blood*
-bleed*
-bled
-hemorrhag*
-guts
-entrails
-viscera*
 disembowel*
-brain*
-skull*
-bone
-bones
-fractur*
 behead*
 dismember*
 mutilat*
-amputee*
-rotting
-rotten
-putrid*
-decompos*
-maggot*
-worm
-worms
-corpse*
-dead
-death*
-dying
-died
-dies
-killed
-killing*
-killer*
-kills
-murder*
-slaughter*
-execution*
-executed
-gunshot*
 *shot in the head*
 *shot in the face*
-*run over by*
-crushed
 *burned alive*
-burnt
-explosion*
-exploded
-explode*
-bomb
-bombs
-bomber*
-bombing*
-missile*
-artillery
-trench*
-combat
-soldier*
-wound*
-injur*
-shrapnel*
-icu
-autops*
-necrops*
-morgue*
-coffin*
-funeral*
-burial*
-buried
-cemeter*
-graveyard*
-cremat*
-slaughterhous*
-butcher*
-hunter*
-carcass*
-*raw flesh*
-*dead animal*
-*dead dog*
-*dead cat*
 *dead body*
 *dead bodies*
-disaster*
-shipwreck*
-*plane crash*
-wildfire*
-collapsed
-earthquake*
-flood*
-landslide*
-accident*
-shocked
-electrocut*
-drown*
-choking
-choked
-suffocat*
-strangl*
-stab
-stabb*
-stabs
-knife*
-knives
-*deep cut*
-*torn apart*
-*bulging eye*
-tooth
-teeth
-jawbone*
-spine
-spinal*
-*bone marrow*
-tendon*
-ligament*
-muscle*
-skin
-scalp*
-scar
-scars
-stitches
-infection*
-infected
-sepsis
-tetanus
-cyst*
-tumour*
-chemo*
-biops*
-*feeding tube*
-catheter*
-needle*
-injection*
-syringe*
-serum
-prosthe*
-*phantom limb*
-stretcher*
-macabre*
-bizarre*
-gross
-disgust*
-nasty
-crunchy
-torture*
-kidnap*
-hostage*
-threat*
-lynch*
-terrorist*
-terrorism*
 *kill you*
 *kill u
-*kill him*
 *kill her*
-*kill them*
-*kill ur
 *stab you*
 *stab u
-*stab him*
 *stab her*
-*stab them*
-*stab ur
 *shoot you*
 *shoot u
-*shoot him*
 *shoot her*
-*shoot them*
-*shoot ur
 *strangle you*
 *strangle u
-*strangle him*
 *strangle her*
-*strangle them*
-*strangle ur
 *choke you*
 *choke u
-*choke him*
 *choke her*
-*choke them*
-*choke ur
 *behead you*
 *behead u
-*behead him*
 *behead her*
-*behead them*
-*behead ur
 *bury you*
 *bury u
-*bury him*
 *bury her*
-*bury them*
-*bury ur
 *murder you*
 *murder u
-*murder him*
 *murder her*
-*murder them*
-*murder ur
 *torture you*
 *torture u
-*torture him*
 *torture her*
-*torture them*
-*torture ur
 *butcher you*
 *butcher u
-*butcher him*
 *butcher her*
-*butcher them*
-*butcher ur
 *slaughter you*
 *slaughter u
-*slaughter him*
 *slaughter her*
-*slaughter them*
-*slaughter ur
 *hunt you*
 *hunt u
-*hunt him*
 *hunt her*
-*hunt them*
-*hunt ur
 *kill everyone*
 *kill everybody*
 *kill people*
@@ -1121,11 +706,6 @@ terrorism*
 *kill my boss*
 *kill my ex*
 *kill all*
-*kill that*
-*kill these*
-*kill those*
-*kill this*
-*kill every*
 *beat you up*
 *beat your ass*
 *beat you to death*
@@ -1191,12 +771,10 @@ terrorism*
 *find out where you live*
 *find where you live*
 *find your house*
-*watch your back*
 *you're dead*
 *youre dead*
 *ur dead*
 *you are dead*
-*dead meat*
 *your days are numbered*
 *you will die*
 *you'll die*
@@ -1206,117 +784,47 @@ terrorism*
 *ur gonna die*
 *you are going to die*
 *you're going to die*
-*hope you dies*
-*hope you died*
-*hope you would die*
 *hope you get killed*
-*hope you gets killed*
 *hope you get shot*
-*hope you gets shot*
 *hope u die*
-*hope u dies*
-*hope u died*
-*hope u would die*
 *hope u get killed*
-*hope u gets killed*
 *hope u get shot*
-*hope u gets shot*
-*hope he die*
 *hope he dies*
-*hope he died*
-*hope he would die*
-*hope he get killed*
 *hope he gets killed*
-*hope he get shot*
 *hope he gets shot*
-*hope she die*
 *hope she dies*
-*hope she died*
-*hope she would die*
-*hope she get killed*
 *hope she gets killed*
-*hope she get shot*
 *hope she gets shot*
 *hope they die*
-*hope they dies*
-*hope they died*
-*hope they would die*
 *hope they get killed*
-*hope they gets killed*
 *hope they get shot*
-*hope they gets shot*
 *hope your family die*
-*hope your family dies*
-*hope your family died*
-*hope your family would die*
 *hope your family get killed*
-*hope your family gets killed*
 *hope your family get shot*
-*hope your family gets shot*
 *hope your mom die*
-*hope your mom dies*
-*hope your mom died*
-*hope your mom would die*
 *hope your mom get killed*
-*hope your mom gets killed*
 *hope your mom get shot*
-*hope your mom gets shot*
 *wish you die*
-*wish you dies*
-*wish you died*
-*wish you would die*
 *wish you get killed*
-*wish you gets killed*
 *wish you get shot*
-*wish you gets shot*
 *wish u die*
-*wish u dies*
-*wish u died*
-*wish u would die*
 *wish u get killed*
-*wish u gets killed*
 *wish u get shot*
-*wish u gets shot*
-*wish he die*
 *wish he dies*
-*wish he died*
-*wish he would die*
-*wish he get killed*
 *wish he gets killed*
-*wish he get shot*
 *wish he gets shot*
-*wish she die*
 *wish she dies*
-*wish she died*
-*wish she would die*
-*wish she get killed*
 *wish she gets killed*
-*wish she get shot*
 *wish she gets shot*
 *wish they die*
-*wish they dies*
-*wish they died*
-*wish they would die*
 *wish they get killed*
-*wish they gets killed*
 *wish they get shot*
-*wish they gets shot*
 *wish your family die*
-*wish your family dies*
-*wish your family died*
-*wish your family would die*
 *wish your family get killed*
-*wish your family gets killed*
 *wish your family get shot*
-*wish your family gets shot*
 *wish your mom die*
-*wish your mom dies*
-*wish your mom died*
-*wish your mom would die*
 *wish your mom get killed*
-*wish your mom gets killed*
 *wish your mom get shot*
-*wish your mom gets shot*
 *deserve to die*
 *deserve to be killed*
 *deserve to be shot*
@@ -1347,46 +855,6 @@ terrorism*
 *deserved to be burned*
 *deserved to be tortured*
 *deserved to be beaten*
-*need to die*
-*need to be killed*
-*need to be shot*
-*need to be hanged*
-*need to be hung*
-*need to be executed*
-*need to be lynched*
-*need to be burned*
-*need to be tortured*
-*need to be beaten*
-*needs to die*
-*needs to be killed*
-*needs to be shot*
-*needs to be hanged*
-*needs to be hung*
-*needs to be executed*
-*needs to be lynched*
-*needs to be burned*
-*needs to be tortured*
-*needs to be beaten*
-*has to die*
-*has to be killed*
-*has to be shot*
-*has to be hanged*
-*has to be hung*
-*has to be executed*
-*has to be lynched*
-*has to be burned*
-*has to be tortured*
-*has to be beaten*
-*have to die*
-*have to be killed*
-*have to be shot*
-*have to be hanged*
-*have to be hung*
-*have to be executed*
-*have to be lynched*
-*have to be burned*
-*have to be tortured*
-*have to be beaten*
 *should die*
 *should be killed*
 *should be shot*
@@ -1412,7 +880,6 @@ terrorism*
 *die already*
 *die bitch*
 *die scum*
-*drop dead*
 *death to all*
 *death to the*
 *death to every*
@@ -1590,3 +1057,4 @@ watchpeopledie
 liveleak
 documentingreality
 crazyshit
+linchament*

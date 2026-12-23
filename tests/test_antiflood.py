@@ -37,28 +37,50 @@ class AntiFloodTests(unittest.TestCase):
     def motivos(self, *args, vezes, **kw):
         return [self.msg(*args, **kw) for _ in range(vezes)]
 
-    def test_ritmo_e_cooldown_com_fim_fixo(self):
-        self.assertEqual(self.motivos(vezes=6), [""] * 5 + ["flood"])
-        self.assertEqual(self.msg(passo=9), "flood")
+    def test_print_do_spam_que_passava(self):
+        motivos = [self.msg(t, passo=4) for t in ("aaa", "aaaa", "ass", "aas", "aass", "osisis")]
+        self.assertEqual(motivos, ["", ""] + ["repetida"] * 3 + ["curtas em sequência"])
+
+    def test_curtas_diferentes_em_sequencia(self):
+        textos = ["bola", "gfd", "tu", "123", "pow", "xim", "fogo"]
+        self.assertEqual([self.msg(t, passo=4) for t in textos], [""] * 4 + ["curtas em sequência"] * 3)
+        self.assertEqual(self.msg("agora uma frase de verdade", passo=4), "")
+        self.assertEqual(self.msg("lua", passo=30), "")
+
+    def test_bater_no_teclado_conta_como_a_mesma_mensagem(self):
+        self.assertEqual([self.msg(t, passo=6) for t in ("jdhfkslw", "qwrtpsdf", "zxcvbnmlk")][-1], "repetida")
+
+    def test_ritmo_e_cooldown_que_dobra(self):
+        self.assertEqual(self.motivos(vezes=5), [""] * 4 + ["flood"])
+        self.assertEqual(self.msg(passo=14), "flood")
+        self.assertEqual(self.motivos(vezes=5, passo=1), [""] * 4 + ["flood"])
+        self.assertEqual(self.msg(passo=29), "flood")
         self.assertEqual(self.msg(passo=1), "")
+        self.assertEqual(self.motivos(vezes=5, passo=0)[-1], "flood")
+        self.now += 60 + 301  # ficou quieto: volta ao castigo inicial
+        self.assertEqual(self.motivos(vezes=5)[-1], "flood")
+        self.assertEqual(self.msg(passo=15), "")
+
+    def test_ritmo_sustentado(self):
+        self.assertEqual(self.motivos(vezes=11, passo=2), [""] * 10 + ["flood"])
 
     def test_ritmo_janela_desliza_e_usuarios_independentes(self):
-        self.motivos(vezes=5)
+        self.motivos(vezes=4)
         self.assertEqual(self.msg(usuario=2), "")
         self.assertEqual(self.msg(passo=5), "")
 
     def test_trocar_de_canal_nao_burla(self):
-        self.assertEqual([self.msg(canal=c) for c in range(6)][-1], "flood")
+        self.assertEqual([self.msg(canal=c) for c in range(5)][-1], "flood")
 
     def test_mesma_palavra_rapido(self):
-        self.assertEqual(self.motivos("lixo", vezes=4, passo=10), [""] * 3 + ["repetida"])
+        self.assertEqual(self.motivos("lixo", vezes=3, passo=10), [""] * 2 + ["repetida"])
 
     def test_mesma_palavra_devagar(self):
-        self.assertEqual(self.motivos("lixo", vezes=7, passo=65)[-1], "repetida")
+        self.assertEqual(self.motivos("lixo", vezes=5, passo=65)[-1], "repetida")
 
     def test_insistir_devagar_a_noite_toda_nao_volta_a_passar(self):
         motivos = self.motivos("lixo", vezes=200, passo=90)
-        self.assertEqual(motivos, [""] * 6 + ["repetida"] * 194)
+        self.assertEqual(motivos, [""] * 4 + ["repetida"] * 196)
 
     def test_frase_quase_igual(self):
         frases = ["entra no meu servidor", "entra no meu servidorr", "entra no meu servidro", "entre no meu servidor"]
@@ -72,14 +94,22 @@ class AntiFloodTests(unittest.TestCase):
         self.assertEqual(self.motivos("kkkkk", vezes=7, passo=6), [""] * 6 + ["repetida"])
 
     def test_grupo_floodando_a_mesma_palavra(self):
-        motivos = [self.msg("lixo", usuario=u, passo=1) for u in range(10, 18)]
-        self.assertEqual(motivos, [""] * 6 + ["flood em grupo"] * 2)
+        motivos = [self.msg("lixo", usuario=u, passo=1) for u in range(10, 16)]
+        self.assertEqual(motivos, [""] * 4 + ["flood em grupo"] * 2)
         self.assertEqual(self.msg("lixo", usuario=30, canal=2), "")
 
     def test_conversa_normal_passa(self):
         conversa = ["oi", "tudo bem?", "tudo sim e vc", "kkkkk", "de onde vc é?", "sim", "que legal",
                     "kkkk", "não", "sim", "tenho 18", "gosto de jogar", "kkkkkk", "boa", "sim"]
         self.assertEqual([self.msg(t, passo=5) for t in conversa], [""] * len(conversa))
+
+    def test_varias_pessoas_dando_oi(self):
+        self.assertEqual([self.msg("oi", usuario=u, passo=2) for u in range(6)], [""] * 6)
+
+    def test_desabafo_em_pedacos_passa(self):
+        desabafo = ["mano", "vc não vai acreditar", "minha mãe leu meu celular", "tipo", "tudo", "eu tô com muita raiva",
+                    "ela mostrou pro meu pai", "e agora eles não falam comigo", "sei lá", "queria sumir"]
+        self.assertEqual([self.msg(t, passo=4) for t in desabafo], [""] * len(desabafo))
 
     def test_depois_do_flood_a_pessoa_continua_podendo_falar(self):
         self.assertEqual(self.motivos("lixo", vezes=20, passo=5)[-1], "repetida")
