@@ -1,6 +1,7 @@
 """Roda o bot com objetos reais do discord.py sobre uma API falsa em memória."""
 import asyncio
 import datetime
+import re
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -160,7 +161,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         http = self.satan.http
         # a primeira lista já foi colada à mão, com outro nome e uma palavra a menos
         regra = {"id": "70", "guild_id": str(GUILD), "name": "minha", "creator_id": "9", "event_type": 1,
-                 "trigger_type": 1, "trigger_metadata": {"keyword_filter": listas[0][1:]}, "actions": [{"type": 1}],
+                 "trigger_type": 1, "trigger_metadata": {"keyword_filter": listas[0]["keyword_filter"][1:]}, "actions": [{"type": 1}],
                  "enabled": False, "exempt_roles": [], "exempt_channels": []}
         http.get_auto_moderation_rules = AsyncMock(return_value=[regra])
         http.create_auto_moderation_rule = AsyncMock(
@@ -172,7 +173,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         await self.tick()
         enviadas = [c.kwargs for c in http.create_auto_moderation_rule.await_args_list]
-        self.assertEqual([e["trigger_metadata"]["keyword_filter"] for e in enviadas], listas[1:])
+        self.assertEqual([{c: e["trigger_metadata"][c] for c in listas[0]} for e in enviadas], listas[1:])
         for e in enviadas:
             self.assertEqual((e["event_type"], e["trigger_type"], e["enabled"]), (1, 1, True))
             self.assertEqual([a["type"] for a in e["actions"]], [1])
@@ -180,11 +181,27 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
     def test_listas_cabem_no_automod(self):
         listas = automod.listas()
         self.assertLessEqual(len(listas), automod.MAX_REGRAS)
-        for nome, palavras in listas.items():
+        for nome, filtro in listas.items():
+            palavras, regex = filtro["keyword_filter"], filtro["regex_patterns"]
+            self.assertLessEqual(len(regex), automod.MAX_REGEX, nome)
+            self.assertLessEqual(max(map(len, regex)), automod.MAX_LETRAS_REGEX, nome)
             self.assertLessEqual(len(palavras), automod.MAX_PALAVRAS, nome)
             self.assertEqual(len(palavras), len(set(palavras)), nome)
             for p in palavras:
                 self.assertTrue(p.strip("* ") and p == p.strip() and len(p) <= automod.MAX_LETRAS, p)
+
+    def test_enxugar_so_tira_o_que_ja_esta_coberto(self):
+        self.assertEqual(automod.enxugar(["negr*", "*negro de merda*", "*seu negro*", "*alvinegro*", "negro"]),
+                         ["negr*", "*alvinegro*"])
+        self.assertEqual(automod.enxugar(["cu", "*seu cu*", "*seu cunhado*", "cuzão*"]), ["cu", "*seu cunhado*", "cuzão*"])
+        self.assertEqual(automod.enxugar(["*nude*", "nudes", "*manda nude*", "nu"]), ["*nude*", "nu"])
+        self.assertEqual(automod.enxugar(["pro ana", "*pro ana*"]), ["*pro ana*"])
+
+    def test_palavra_inteira_vira_regex(self):
+        filtro = automod.montar(["osso", "se mata", "dc++", "negr*"])
+        self.assertEqual(filtro["keyword_filter"], ["dc++", "negr*"])
+        self.assertEqual(filtro["regex_patterns"], [r"(?i)\b(?:osso|se mata)\b"])
+        self.assertIsNone(re.search(filtro["regex_patterns"][0], "posso"))
 
     def msg(self, texto, *, encaminhada=(), bot_=False, guild=None, canal=10):
         m = Mock(spec=discord.Message, content=texto, stickers=[], guild=guild or self.guild)

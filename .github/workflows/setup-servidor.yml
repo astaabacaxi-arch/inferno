@@ -7,6 +7,10 @@ on:
         description: só mostrar o que seria feito
         type: boolean
         default: false
+      palavras:
+        description: só trocar as palavras do AutoMod pelas listas de palavras/
+        type: boolean
+        default: false
       apagar:
         description: canais de texto a apagar, separados por vírgula (vazio = criar os que faltam)
         type: string
@@ -29,5 +33,6 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
+          PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $SIMULAR --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"

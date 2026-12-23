@@ -1,8 +1,9 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno".
 
 Só cria o que falta e deixa todos os nomes em minúsculo e aplica RENOMEAR. Só apaga canal de texto citado pelo nome em --apagar,
-e nesse caso não cria nada. O bot.py cuida do #inferno e do #confessionário.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--apagar nome,nome]
+e nesse caso não cria nada. Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/.
+O bot.py cuida do #inferno e do #confessionário.
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -11,6 +12,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from automod import listas
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
@@ -59,7 +64,7 @@ def api(metodo, rota, corpo=None):
                 continue
             dica = {
                 401: "token inválido: confira o secret DISCORD_TOKEN",
-                403: "o bot precisa da permissão Gerenciar Canais",
+                403: "o bot precisa das permissões Gerenciar Canais e Gerenciar Servidor",
             }.get(erro.code, erro.read().decode(errors="replace"))
             sys.exit(f"ERRO {erro.code} em {metodo} {rota}: {dica}")
     sys.exit("ERRO: limite de requisições do Discord; tente de novo depois")
@@ -69,10 +74,33 @@ def avisar(texto):
     print(f"::notice::{texto}")  # aparece no resumo da run
 
 
+def atualizar_palavras(guild, simular):
+    """A primeira regra que o bot criou recebe a primeira lista, e assim por diante. Regra de outra pessoa não muda."""
+    eu = api("GET", "/users/@me")["id"]
+    regras = [r for r in api("GET", f"/guilds/{guild}/auto-moderation/rules")
+              if r["trigger_type"] == 1 and r["creator_id"] == eu]
+    regras.sort(key=lambda r: int(r["id"]))
+    for i, (nome, filtro) in enumerate(listas().items()):
+        regra = regras[i] if i < len(regras) else None
+        antes = regra["trigger_metadata"] if regra else {}
+        if not simular:
+            corpo = {"name": nome, "trigger_metadata": {**filtro, "allow_list": antes.get("allow_list", [])}}
+            if regra:
+                regra = api("PATCH", f"/guilds/{guild}/auto-moderation/rules/{regra['id']}", corpo)
+            else:
+                regra = api("POST", f"/guilds/{guild}/auto-moderation/rules",
+                            {**corpo, "event_type": 1, "trigger_type": 1, "actions": [{"type": 1}], "enabled": True})
+            if any(set(regra["trigger_metadata"][c]) != set(filtro[c]) for c in filtro):
+                sys.exit(f"ERRO: o Discord não guardou a lista {nome} inteira")
+        avisar(f"{nome}: {len(antes.get('keyword_filter', []))} -> {len(filtro['keyword_filter'])} termos "
+               f"e {len(filtro['regex_patterns'])} regex{'' if not regra or regra['enabled'] else ' (DESLIGADA)'}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--simular", action="store_true")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
+    parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
     opcoes = parser.parse_args()
     simular = opcoes.simular
     if not os.getenv("DISCORD_TOKEN", "").strip():
@@ -84,6 +112,8 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
+    if opcoes.palavras:
+        return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
 
     if simular:
