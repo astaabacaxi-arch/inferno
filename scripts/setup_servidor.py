@@ -111,6 +111,25 @@ def atualizar_palavras(guild, simular):
                f"{f', {len(a_mao)} postos à mão' if a_mao else ''}")
 
 
+def olhar(guild):
+    B = dict(criar_convite=0, admin=3, reagir=6, video_e_tela=9, enviar=11, embed=14, anexar=15, everyone=17, emoji_externo=18,
+             conectar=20, falar=21, mudar_apelido=26, comandos=31, figurinha_externa=37, atividades=39, soundboard=42,
+             som_externo=45, mensagem_de_voz=46, status_da_call=48, enquete=49, app_externo=50)
+    nomes = lambda p: ",".join(n for n, b in B.items() if int(p) >> b & 1) or "-"
+    g = api("GET", f"/guilds/{guild}?with_counts=true")
+    linhas = [f"verificacao={g['verification_level']} filtro_midia={g['explicit_content_filter']} nsfw={g['nsfw_level']} mfa={g['mfa_level']}"
+              f" membros={g.get('approximate_member_count')} features={g['features']} descricao={bool(g.get('description'))} icone={bool(g.get('icon'))}"]
+    todos = next(r for r in g["roles"] if r["id"] == guild)
+    linhas.append("everyone pode: " + nomes(todos["permissions"]))
+    linhas.append(f"cargos={len(g['roles'])} com_admin={sum(1 for r in g['roles'] if int(r['permissions']) & 8)}")
+    for c in api("GET", f"/guilds/{guild}/channels"):
+        o = next((o for o in c["permission_overwrites"] if o["id"] == guild), None)
+        linhas.append(f"[{c['type']}] {c['name']}: +{nomes(o['allow']) if o else '-'} / -{nomes(o['deny']) if o else '-'} nsfw={c.get('nsfw')} slow={c.get('rate_limit_per_user')}")
+    for r in api("GET", f"/guilds/{guild}/auto-moderation/rules"):
+        linhas.append(f"regra tipo={r['trigger_type']} ligada={r['enabled']} presets={r['trigger_metadata'].get('presets')} isentos={len(r['exempt_roles'])}/{len(r['exempt_channels'])}")
+    print("::notice::" + "%0A".join(linhas))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--simular", action="store_true")
@@ -127,6 +146,8 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
+    if opcoes.apagar == "OLHAR":
+        return olhar(guild)
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
