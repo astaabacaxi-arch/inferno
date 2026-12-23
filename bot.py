@@ -23,9 +23,11 @@ TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
 No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.
 
-Não tenha medo de ser banido ou silenciado, Não existem cargos, hierarquias ou privilégios, Todos são iguais.
+Não tenha medo de ser banido ou silenciado. Não existem cargos, hierarquias ou privilégios. Todos são iguais."""
+FINAL_PAINEL = """\
+O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras?
 
-O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras? É isso que vamos descobrir."""
+É isso que vamos descobrir."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
@@ -56,6 +58,8 @@ def painel():
             discord.ui.TextDisplay(TITULO_PAINEL),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
             discord.ui.TextDisplay(TEXTO_PAINEL),
+            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
+            discord.ui.TextDisplay(FINAL_PAINEL),
             accent_colour=CARMIM,
         )
     )
