@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       simular:
-        description: só mostrar o que seria criado
+        description: só mostrar o que seria feito
         type: boolean
         default: false
+      apagar:
+        description: canais de texto a apagar, separados por vírgula (vazio = criar os que faltam)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -21,8 +25,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: criar canais
+      - name: ajustar canais
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
-        run: python3 scripts/setup_servidor.py $SIMULAR
+          APAGAR: ${{ inputs.apagar }}
+        run: python3 scripts/setup_servidor.py $SIMULAR --apagar="$APAGAR"
