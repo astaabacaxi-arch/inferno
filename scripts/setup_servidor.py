@@ -29,7 +29,7 @@ CALLS = [
     ("Sacrifício", 5),
     ("Possessão", 6),
     ("Esfolamento", 7),
-    ("Matança", 9),
+    ("Matadouro", 9),
     ("Pandemônio", 0),
 ]
 ESTRUTURA = [
