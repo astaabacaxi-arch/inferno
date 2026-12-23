@@ -83,13 +83,6 @@ def atualizar_palavras(guild, simular):
     for i, (nome, filtro) in enumerate(listas().items()):
         regra = regras[i] if i < len(regras) else None
         antes = regra["trigger_metadata"] if regra else {}
-        velha = json.load(open("scripts/velhas.json", encoding="utf-8"))[nome]
-        for c in filtro:
-            mao = [t for t in antes.get(c, []) if t not in velha[c]]
-            sumiu = [t for t in velha[c] if t not in antes.get(c, [])]
-            ja = [t for t in mao if t in filtro[c]]
-            avisar(f"{nome} {c}: {len(mao)} à mão ({len(ja)} já nas listas novas), {len(sumiu)} tirados à mão")
-            filtro[c] = filtro[c] + [t for t in mao if t not in filtro[c]]
         if not simular:
             corpo = {"name": nome, "trigger_metadata": {**filtro, "allow_list": antes.get("allow_list", [])}}
             if regra:
