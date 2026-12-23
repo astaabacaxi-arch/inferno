@@ -1,6 +1,6 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno".
 
-Só cria o que falta e deixa todos os nomes em minúsculo. Só apaga canal de texto citado pelo nome em --apagar,
+Só cria o que falta e deixa todos os nomes em minúsculo e aplica RENOMEAR. Só apaga canal de texto citado pelo nome em --apagar,
 e nesse caso não cria nada. O bot.py cuida do #inferno e do #confessionário.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--apagar nome,nome]
 """
@@ -15,7 +15,7 @@ import urllib.request
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
-PERMISSOES_BOT = 377957198928  # PERMISSOES do bot.py
+PERMISSOES_BOT = 377957198960  # PERMISSOES do bot.py
 
 # (nome, descrição)
 CANAIS_TEXTO = [
@@ -32,8 +32,9 @@ CALLS = [
     ("matadouro", 9),
     ("pandemônio", 0),
 ]
+RENOMEAR = {"sepulcro": "submundo"}  # categorias: nome antigo -> nome novo
 ESTRUTURA = [
-    ("sepulcro", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
+    ("submundo", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
     ("abatedouro", [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
 ]
 
@@ -88,9 +89,11 @@ def main():
 
     if simular:
         permissoes = int(alvos[0]["permissions"])
-        intent = api("GET", "/applications/@me")["flags"] & (1 << 18 | 1 << 19)
+        app = api("GET", "/applications/@me")
+        intent = app["flags"] & (1 << 18 | 1 << 19)
+        convite = f"https://discord.com/oauth2/authorize?client_id={app['id']}&scope=bot&permissions={PERMISSOES_BOT}"
         avisar(f"Message Content Intent {'ligado' if intent else 'DESLIGADO'}; permissões do bot.py "
-               + ("ok" if permissoes & 8 or permissoes & PERMISSOES_BOT == PERMISSOES_BOT else "FALTANDO"))
+               + ("ok" if permissoes & 8 or permissoes & PERMISSOES_BOT == PERMISSOES_BOT else f"FALTANDO, reconvide: {convite}"))
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
@@ -109,15 +112,19 @@ def main():
         avisar(f"com esses nomes ainda existe: {', '.join(restam) or 'nada'}")
         return
 
-    maiusculos = [c for c in existentes if c["name"] != c["name"].lower()]
-    for canal in maiusculos:
-        canal["name"] = canal["name"].lower()
+    def nome_novo(canal):
+        nome = canal["name"].lower()
+        return RENOMEAR.get(nome, nome) if canal["type"] == CATEGORIA else nome
+
+    renomear = [c for c in existentes if c["name"] != nome_novo(c)]
+    for canal in renomear:
+        canal["name"] = nome_novo(canal)
         if not simular:
             api("PATCH", f"/channels/{canal['id']}", {"name": canal["name"]})
     # as runs são públicas: canal que não está neste arquivo só entra na contagem
     nossos = {categoria for categoria, _ in ESTRUTURA} | {c["name"] for _, canais in ESTRUTURA for c in canais}
-    avisar(f"{'passaria' if simular else 'passou'} para minúsculo ({len(maiusculos)}): "
-           + ", ".join(c["name"] if c["name"] in nossos else "outro" for c in maiusculos))
+    avisar(f"{'mudaria' if simular else 'mudou'} de nome ({len(renomear)}): "
+           + ", ".join(c["name"] if c["name"] in nossos else "outro" for c in renomear))
 
     def garantir(dados):
         # o Discord grava nomes de canal de texto em minúsculas
