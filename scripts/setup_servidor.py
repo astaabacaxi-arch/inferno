@@ -1,8 +1,10 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno".
 
-Só cria o que falta: nunca apaga nem renomeia canais existentes.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular]
+Só cria o que falta. Só apaga canal de texto citado pelo nome em --apagar,
+e nesse caso não cria nada. O bot.py cuida do #inferno e do #confessionário.
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--apagar nome,nome]
 """
+import argparse
 import json
 import os
 import sys
@@ -13,13 +15,11 @@ import urllib.request
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
+PERMISSOES_BOT = 377957198928  # PERMISSOES do bot.py, o mesmo número do convite no README
 
-# (nome, descrição) - o confessionário é o primeiro canal de chat
+# (nome, descrição)
 CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
-    ("sentença", "As leis da casa."),
-    ("matadouro", "Conversa geral."),
-    ("necrotério", "Comandos do Satan."),
 ]
 # (nome, limite de pessoas; 0 = sem limite)
 CALLS = [
@@ -65,8 +65,16 @@ def api(metodo, rota, corpo=None):
     sys.exit("ERRO: limite de requisições do Discord; tente de novo depois")
 
 
+def avisar(texto):
+    print(f"::notice::{texto}")  # aparece no resumo da run
+
+
 def main():
-    simular = "--simular" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--simular", action="store_true")
+    parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
+    opcoes = parser.parse_args()
+    simular = opcoes.simular
     if not os.getenv("DISCORD_TOKEN", "").strip():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
@@ -77,6 +85,29 @@ def main():
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
     existentes = api("GET", f"/guilds/{guild}/channels")
+
+    if simular:
+        permissoes = int(alvos[0]["permissions"])
+        intent = api("GET", "/applications/@me")["flags"] & (1 << 18 | 1 << 19)
+        avisar(f"Message Content Intent {'ligado' if intent else 'DESLIGADO'}; permissões do bot.py "
+               + ("ok" if permissoes & 8 or permissoes & PERMISSOES_BOT == PERMISSOES_BOT else "FALTANDO"))
+
+    if opcoes.apagar:
+        nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
+        alvos = [c for c in existentes if c["type"] == TEXTO and c["name"].casefold() in nomes]
+        for canal in alvos:
+            if not simular:
+                api("DELETE", f"/channels/{canal['id']}")
+        rotulo = "apagaria" if simular else "apagado"
+        feitos = {c["name"].casefold() for c in alvos}
+        avisar(f"{rotulo}: {', '.join(c['name'] for c in alvos) or 'nada'}")
+        if nomes - feitos:
+            avisar(f"não encontrado: {', '.join(sorted(nomes - feitos))}")
+        # as runs são públicas: só mostra os nomes pedidos, não o servidor inteiro
+        restam = [f"{'call ' if c['type'] == VOZ else ''}{c['name']}"
+                  for c in api("GET", f"/guilds/{guild}/channels") if c["name"].casefold() in nomes]
+        avisar(f"com esses nomes ainda existe: {', '.join(restam) or 'nada'}")
+        return
 
     def garantir(dados):
         # o Discord grava nomes de canal de texto em minúsculas
