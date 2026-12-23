@@ -205,7 +205,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
                  "enabled": False, "exempt_roles": [], "exempt_channels": []}
         http.get_auto_moderation_rules = AsyncMock(return_value=[regra])
         http.create_auto_moderation_rule = AsyncMock(
-            side_effect=[discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")] + [regra] * 4)
+            side_effect=[discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")] + [regra] * 5)
         await self.tick()
         http.get_auto_moderation_rules.assert_not_awaited()
 
@@ -213,10 +213,28 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         await self.tick()
         enviadas = [c.kwargs for c in http.create_auto_moderation_rule.await_args_list]
-        self.assertEqual([{c: e["trigger_metadata"][c] for c in listas[0]} for e in enviadas], listas[1:])
+        *palavras, spam = enviadas
+        self.assertEqual([{c: e["trigger_metadata"][c] for c in listas[0]} for e in palavras], listas[1:])
+        self.assertEqual([e["trigger_type"] for e in enviadas], [1] * len(palavras) + [3])
+        self.assertFalse(spam.get("trigger_metadata"))
         for e in enviadas:
-            self.assertEqual((e["event_type"], e["trigger_type"], e["enabled"]), (1, 1, True))
+            self.assertEqual((e["event_type"], e["enabled"]), (1, True))
             self.assertEqual([a["type"] for a in e["actions"]], [1])
+
+    async def test_automod_nao_repete_o_filtro_de_spam(self):
+        self.montar()
+        http = self.satan.http
+        base = {"guild_id": str(GUILD), "creator_id": "9", "event_type": 1, "actions": [{"type": 1}],
+                "exempt_roles": [], "exempt_channels": []}
+        regras = [{**base, "id": str(i), "name": nome, "trigger_type": 1, "trigger_metadata": filtro, "enabled": True}
+                  for i, (nome, filtro) in enumerate(automod.listas().items(), 70)]
+        regras.append({**base, "id": "80", "name": "Block Spam", "trigger_type": 3, "trigger_metadata": {}, "enabled": False})
+        http.get_auto_moderation_rules = AsyncMock(return_value=regras)
+        http.create_auto_moderation_rule = AsyncMock()
+        self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
+        await self.tick()
+        http.get_auto_moderation_rules.assert_awaited_once()
+        http.create_auto_moderation_rule.assert_not_awaited()
 
     def test_listas_cabem_no_automod(self):
         listas = automod.listas()
