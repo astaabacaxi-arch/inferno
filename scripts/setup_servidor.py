@@ -17,24 +17,24 @@ TEXTO, VOZ, CATEGORIA = 0, 2, 4
 # (nome, descrição) - o confessionário é o primeiro canal de chat
 CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
-    ("pergaminho", "As leis da casa."),
-    ("taverna", "Conversa geral."),
-    ("alquimia", "Comandos do Satan."),
+    ("sentença", "As leis da casa."),
+    ("matadouro", "Conversa geral."),
+    ("necrotério", "Comandos do Satan."),
 ]
 # (nome, limite de pessoas; 0 = sem limite)
 CALLS = [
-    ("Pacto", 2),
-    ("Vigília", 3),
-    ("Apocalipse", 4),
+    ("Sangria", 2),
+    ("Degola", 3),
+    ("Carnificina", 4),
     ("Sacrifício", 5),
-    ("Seita", 6),
-    ("Inquisição", 7),
-    ("Masmorra", 9),
-    ("Procissão", 0),
+    ("Vísceras", 6),
+    ("Esfolamento", 7),
+    ("Ossuário", 9),
+    ("Hecatombe", 0),
 ]
 ESTRUTURA = [
-    ("Umbral", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
-    ("Catacumbas", [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
+    ("Sepulcro", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
+    ("Abatedouro", [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
 ]
 
 
