@@ -127,6 +127,11 @@ def main():
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
+    if opcoes.apagar == "OLHAR":
+        tipos = [(r["trigger_type"], r["enabled"], [x["type"] for x in r["actions"]]) for r in api("GET", f"/guilds/{guild}/auto-moderation/rules")]
+        canais = [c for c in api("GET", f"/guilds/{guild}/channels") if c["name"] == "confessionário"]
+        idades = [round((time.time() - ((int(c["id"]) >> 22) + 1420070400000) / 1000) / 60, 1) for c in canais]
+        return avisar(f"regras (tipo, ligada, ações): {tipos}; confessionário: {len(canais)} canal, idade em min {idades}")
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
