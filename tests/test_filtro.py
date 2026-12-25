@@ -20,6 +20,15 @@ class FiltroTests(unittest.TestCase):
         self.assertEqual(violacoes("a" * 200), [])
         self.assertEqual(violacoes("a" * 201), ["caracteres"])
 
+    def test_mencoes_em_massa_conta_usuarios_e_cargos_distintos(self):
+        usuarios = [f"<@{100000000000000000 + i}>" for i in range(5)]
+        cargo = "<@&200000000000000000>"
+        self.assertEqual(violacoes(" ".join(usuarios)), [])
+        self.assertEqual(violacoes(" ".join(usuarios + [cargo])), ["menções em massa"])
+        self.assertEqual(violacoes(" ".join(usuarios + [usuarios[0], usuarios[0].replace("<@", "<@!")])), [])
+        self.assertEqual(violacoes(" ".join(usuarios + ["<#200000000000000000>", "@everyone", "@here"])), [])
+        self.assertEqual(violacoes(" ".join(usuarios + ["<@123>"])), [])
+
 
 if __name__ == "__main__":
     unittest.main()

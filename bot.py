@@ -18,6 +18,7 @@ CONFESSIONARIO = "confessionário"
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
 AVISO = datetime.timedelta(seconds=20)  # quanto antes o bot avisa no canal
+TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 CARMIM = 0x821116
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
@@ -33,7 +34,7 @@ O que acontece quando pessoas com pensamentos, opiniões e personalidades comple
 PERMISSOES = discord.Permissions(
     view_channel=True,
     manage_channels=True,
-    manage_guild=True,  # AutoMod
+    manage_guild=True,  # AutoMod e canal de mensagens do sistema
     send_messages=True,
     manage_messages=True,
     read_message_history=True,
@@ -88,8 +89,11 @@ class Satan(discord.Client):
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
         self.avisado_em = None  # confessionário que já recebeu o aviso
+        self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
         self.automod_feito = False
+        self.proxima_tentativa_automod = None
         self.trava = asyncio.Lock()  # o relógio e a 100ª mensagem não podem recriar juntos
+        self.trava_automod = asyncio.Lock()
 
     def servidor(self):
         alvos = [g for g in self.guilds if SERVIDOR in g.name.casefold()]
@@ -116,15 +120,20 @@ class Satan(discord.Client):
         await self.arrumar_automod()
 
     async def arrumar_automod(self):
-        """Uma vez por execução, assim que o bot tiver a permissão Gerenciar Servidor."""
+        """Uma vez por execução, com nova tentativa se a API do Discord falhar."""
         guild = self.servidor()
         if self.automod_feito or guild is None or not guild.me.guild_permissions.manage_guild:
             return
-        self.automod_feito = True
-        try:
-            await criar_regras(guild)
-        except discord.HTTPException as erro:
-            print(f"::warning::automod: {erro}")
+        async with self.trava_automod:
+            if (self.automod_feito or (self.proxima_tentativa_automod is not None
+                    and discord.utils.utcnow() < self.proxima_tentativa_automod)):
+                return
+            try:
+                self.automod_feito = (await criar_regras(guild)) is not False
+            except discord.HTTPException as erro:
+                print(f"::warning::automod: {erro}")
+            if not self.automod_feito:
+                self.proxima_tentativa_automod = discord.utils.utcnow() + TENTAR_AUTOMOD_A_CADA
 
     async def arrumar_canais(self):
         async with self.trava:
@@ -165,17 +174,34 @@ class Satan(discord.Client):
                 return
         await canal.send(view=painel())
 
+    async def garantir_canal_sistema(self, guild, canal):
+        """Define o confessionário como destino das mensagens do Discord, sem mudar as opções."""
+        if guild.system_channel == canal:
+            self.canal_sistema_configurado = None  # o evento do Discord já confirmou a mudança
+            return
+        if self.canal_sistema_configurado == canal.id or not guild.me.guild_permissions.manage_guild:
+            return
+        try:
+            await guild.edit(system_channel=canal)
+        except discord.HTTPException as erro:
+            print(f"::warning::não consegui definir o confessionário como canal de mensagens do sistema: {erro}")
+            return
+        self.canal_sistema_configurado = canal.id
+
     async def garantir_confessionario(self, guild, inferno):
         confs = por_nome(guild, CONFESSIONARIO)
         if not confs:
             novo = await guild.create_text_channel(CONFESSIONARIO, category=inferno.category)
+            await self.garantir_canal_sistema(guild, novo)
             await novo.move(after=inferno, category=inferno.category)
             return
 
         # o mais novo é o que vale; sobra só existe se uma troca anterior parou no meio
         *sobras, atual = confs
-        for canal in sobras:
-            await canal.delete()
+        if sobras:
+            await self.garantir_canal_sistema(guild, atual)
+            for canal in sobras:
+                await canal.delete()
 
         # idade e total vêm do próprio canal, então reiniciar o bot não zera a contagem
         if self.contado_em != atual.id:
@@ -186,11 +212,13 @@ class Satan(discord.Client):
             await self.avisar(atual)
             novo = await atual.clone()  # mantém tópico, categoria e permissões
             self.contado_em, self.total = novo.id, 0
+            await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
             await novo.move(after=inferno, category=inferno.category)
             await atual.delete()
             print("confessionário recriado")
             return
 
+        await self.garantir_canal_sistema(guild, atual)
         vizinhos = [c for c in guild.text_channels if c.category_id == inferno.category_id]
         if vizinhos[0] != inferno:
             await inferno.move(beginning=True)

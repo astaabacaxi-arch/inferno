@@ -1,9 +1,11 @@
-"""Regras de texto: link, linhas e caracteres (mesmos limites do lindobut)."""
+"""Regras de texto: link, linhas, caracteres e menções em massa."""
 import re
 import unicodedata
 
 MAX_LINHAS = 5
 MAX_CARACTERES = 200
+MAX_MENCOES = 5
+_MENCAO = re.compile(r"<@(?:!?(?P<usuario>[0-9]{15,20})|&(?P<cargo>[0-9]{15,20}))>")
 
 _TLDS = (
     "com|net|org|br|pt|gg|io|ly|app|dev|xyz|link|site|online|store|shop|tv|info|"
@@ -38,4 +40,7 @@ def violacoes(texto):
         motivos.append("linhas")
     if len(texto) > MAX_CARACTERES:
         motivos.append("caracteres")
+    mencoes = {(m.lastgroup, m.group(m.lastgroup)) for m in _MENCAO.finditer(texto)}
+    if len(mencoes) > MAX_MENCOES:
+        motivos.append("menções em massa")
     return motivos

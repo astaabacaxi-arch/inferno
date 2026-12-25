@@ -21,6 +21,7 @@ jobs:
       DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DB_PATH: ${{ secrets.DB_PATH }}
+      BOT_REF: ${{ github.ref_name }}
     steps:
       - name: marcar inicio do job
         run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -98,7 +99,7 @@ jobs:
             snapshot "work/$f" "$KEEP/$f" || return 1
             for i in 1 2 3; do
               rm -rf state
-              if git clone -q --depth 1 "$REPO_URL" state; then
+              if git clone -q --depth 1 --branch "$BOT_REF" "$REPO_URL" state; then
                 mkdir -p "state/$(dirname "$f")"
                 cp "$KEEP/$f" "state/$f"
                 git -C state add -f -- "$f"
@@ -107,11 +108,11 @@ jobs:
                   -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
                   commit -qm "chore: persist db"
                 git -C state -c "http.extraheader=AUTHORIZATION: basic $AUTH" \
-                  push -q origin HEAD:main && return 0
+                  push -q origin "HEAD:$BOT_REF" && return 0
               fi
               sleep 5
             done
-            echo "::warning::nao consegui salvar o banco no main"
+            echo "::warning::nao consegui salvar o banco em $BOT_REF"
             return 1
           }
 
@@ -130,7 +131,7 @@ jobs:
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/run.yml/dispatches" \
-              -d '{"ref":"main"}'; then
+              -d "$(jq -nc --arg ref "$BOT_REF" '{ref: $ref}')"; then
               echo "== nova run disparada =="
               exit 0
             fi
@@ -144,9 +145,9 @@ jobs:
           trap 'stop_bot; persist; exit 130' INT TERM
 
           while true; do
-            echo "== [$(date -u +%H:%M:%S)] clonando =="
+            echo "== [$(date -u +%H:%M:%S)] clonando $BOT_REF =="
             rm -rf work
-            if git clone -q --depth 1 "$REPO_URL" work; then
+            if git clone -q --depth 1 --branch "$BOT_REF" "$REPO_URL" work; then
               cp -a "$KEEP/." work/
               if (cd work && python -m pip install -q -r requirements.txt); then
                 echo "== [$(date -u +%H:%M:%S)] rodando bot (timeout 355m) =="
