@@ -28,19 +28,22 @@ def dados_canal(id, nome, pos, tipo=0, pai=CAT, **extra):
 
 
 class BotTests(unittest.IsolatedAsyncioTestCase):
-    def montar(self, *canais, nome="inferno"):
+    def montar(self, *canais, nome="inferno", sistema=None):
         self.satan = satan = bot.Satan()
         estado = satan._connection
         estado.user = discord.ClientUser(state=estado, data={
             "id": str(EU), "username": "Satan", "discriminator": "0", "avatar": None, "bot": True})
         base = [dados_canal(CAT, "submundo", 0, 4, None), dados_canal(CALLS, "Sangria", 0, 2, None, bitrate=64000, user_limit=2)]
-        self.guild = discord.Guild(state=estado, data={
+        self.dados_servidor = {
             "id": str(GUILD), "name": nome, "owner_id": "9", "member_count": 1,
+            "system_channel_id": str(sistema) if sistema is not None else None, "system_channel_flags": 3,
+            "afk_channel_id": str(CALLS), "afk_timeout": 300,
             "roles": [{"id": str(GUILD), "name": "@everyone", "permissions": "3136", "position": 0,
                        "color": 0, "colors": {"primary_color": 0}, "hoist": False, "managed": False, "mentionable": False}],
             "channels": base + list(canais),
             "members": [{"user": {"id": str(EU), "username": "Satan", "discriminator": "0", "avatar": None, "bot": True},
-                         "roles": [], "joined_at": None, "flags": 0}]})
+                         "roles": [], "joined_at": None, "flags": 0}]}
+        self.guild = discord.Guild(state=estado, data=self.dados_servidor)
         estado._guilds[GUILD] = self.guild
         self.chamadas = []
         http = satan.http
@@ -49,6 +52,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         http.bulk_channel_update = AsyncMock(side_effect=self._mover)
         http.logs_from = AsyncMock(side_effect=self._historico)
         http.send_message = AsyncMock(side_effect=self._enviar)
+        http.edit_guild = AsyncMock(side_effect=self._editar_servidor)
         espera = patch.object(asyncio, "sleep", AsyncMock(side_effect=lambda s: self.chamadas.append(("esperar", s))))
         espera.start()
         self.addCleanup(espera.stop)
@@ -77,6 +81,14 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.enviado = params.payload
         return self._mensagem(canal_id, 999)
 
+    async def _editar_servidor(self, guild_id, *, reason=None, **campos):
+        if "system_channel_id" in campos:
+            canal = campos["system_channel_id"]
+            self.chamadas.append(("sistema", canal))
+            self.guild._system_channel_id = canal
+        self.dados_servidor.update({k: str(v) if k.endswith("_id") and v is not None else v for k, v in campos.items()})
+        return self.dados_servidor.copy()
+
     def _mensagem(self, canal_id, id):
         autor = {"id": "50", "username": "x", "discriminator": "0", "avatar": None}
         return {"id": str(id), "channel_id": str(canal_id), "author": autor, "content": "oi", "type": 0,
@@ -92,6 +104,10 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     async def tick(self):
         await self.satan.manter_canais.coro(self.satan)
+
+    def permitir_sistema(self):
+        self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
+        self.satan.automod_feito = True  # estes testes só precisam da configuração do canal
 
     async def test_servidor_atual_ganha_inferno_no_topo(self):
         self.montar(dados_canal(snow(NOVO), "confessionário", 0), dados_canal(11, "sentença", 1),
@@ -127,6 +143,96 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             await self.tick()
         self.assertEqual(self.chamadas.count(("criar", "confessionário")), 1)
         self.assertEqual(self.ordem().count("confessionário"), 1)
+
+    async def test_confessionario_existente_vira_canal_de_mensagens_do_sistema(self):
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1),
+                    dados_canal(12, "bump", 2), sistema=12)
+        self.permitir_sistema()
+        await self.tick()
+        canal = self.confessionario()
+        self.satan.http.edit_guild.assert_awaited_once()
+        chamada = self.satan.http.edit_guild.await_args
+        self.assertEqual(chamada.args, (GUILD,))
+        self.assertEqual(chamada.kwargs["system_channel_id"], canal.id)
+        self.assertEqual(set(chamada.kwargs), {"reason", "system_channel_id"})
+        self.assertEqual(self.guild.system_channel, canal)
+        self.assertEqual(self.guild.system_channel_flags.value, 3)
+        self.assertEqual(self.guild.afk_channel.id, CALLS)
+        await self.tick()
+        self.satan.http.edit_guild.assert_awaited_once()
+
+    async def test_confessionario_criado_vira_canal_de_mensagens_do_sistema(self):
+        self.montar(dados_canal(10, "inferno", 0))
+        self.permitir_sistema()
+        await self.tick()
+        canal = self.confessionario()
+        self.assertEqual(self.guild.system_channel, canal)
+        self.assertEqual(self.chamadas, [("criar", "confessionário"), ("sistema", canal.id), ("mover",)])
+
+    async def test_recriacao_define_novo_canal_de_sistema_antes_de_apagar_o_antigo(self):
+        antigo = snow(VELHO)
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1), sistema=antigo)
+        self.permitir_sistema()
+        await self.tick()
+        novo = self.confessionario()
+        self.assertNotEqual(novo.id, antigo)
+        self.assertEqual(self.guild.system_channel, novo)
+        self.assertEqual(self.chamadas, [*TROCA[:3], ("sistema", novo.id), *TROCA[3:]])
+        await self.tick()
+        self.satan.http.edit_guild.assert_awaited_once()
+
+    async def test_retomada_define_novo_canal_antes_de_apagar_sobra(self):
+        antigo, novo = snow(AGORA - datetime.timedelta(minutes=10)), snow(NOVO)
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1),
+                    dados_canal(novo, "confessionário", 2), sistema=antigo)
+        self.permitir_sistema()
+        await self.tick()
+        self.assertEqual(self.guild.system_channel.id, novo)
+        self.assertEqual(self.chamadas, [("sistema", novo), ("apagar", "confessionário")])
+        self.satan.http.edit_guild.assert_awaited_once()
+
+    async def test_recriacao_por_mensagens_tambem_atualiza_o_canal_de_sistema(self):
+        antigo = snow(NOVO)
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1), sistema=antigo)
+        self.permitir_sistema()
+        await self.tick()
+        await self.falar(100)
+        novo = self.confessionario()
+        self.assertNotEqual(novo.id, antigo)
+        self.assertEqual(self.guild.system_channel, novo)
+        self.satan.http.edit_guild.assert_awaited_once()
+        self.assertEqual(self.satan.http.edit_guild.await_args.kwargs["system_channel_id"], novo.id)
+
+    async def test_falha_ao_definir_canal_de_sistema_nao_impede_recriacao_e_tenta_de_novo(self):
+        antigo = snow(VELHO)
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1), sistema=antigo)
+        self.permitir_sistema()
+        erro = discord.Forbidden(SimpleNamespace(status=403, reason="x"), "sem permissão")
+        self.satan.http.edit_guild.side_effect = erro
+        await self.tick()
+        novo = self.confessionario()
+        self.assertNotEqual(novo.id, antigo)
+        self.assertIsNone(self.satan.canal_sistema_configurado)
+        self.assertEqual(self.chamadas, TROCA)
+        self.satan.http.edit_guild.side_effect = self._editar_servidor
+        await self.tick()
+        self.assertEqual(self.satan.http.edit_guild.await_count, 2)
+        self.assertEqual(self.satan.http.edit_guild.await_args.kwargs["system_channel_id"], novo.id)
+        self.assertEqual(self.guild.system_channel, novo)
+
+    async def test_nao_repete_edicao_enquanto_o_discord_atualiza_o_cache(self):
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1))
+        self.permitir_sistema()
+        self.satan.http.edit_guild.side_effect = None
+        self.satan.http.edit_guild.return_value = self.dados_servidor.copy()
+        await self.tick()
+        await self.tick()
+        self.satan.http.edit_guild.assert_awaited_once()
+
+    async def test_sem_permissao_nao_tenta_editar_o_servidor(self):
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1))
+        await self.tick()
+        self.satan.http.edit_guild.assert_not_awaited()
 
     async def test_aviso_antes_de_recriar(self):
         self.montar(dados_canal(10, "inferno", 0),
@@ -205,36 +311,128 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
                  "enabled": False, "exempt_roles": [], "exempt_channels": []}
         http.get_auto_moderation_rules = AsyncMock(return_value=[regra])
         http.create_auto_moderation_rule = AsyncMock(
-            side_effect=[discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")] + [regra] * 5)
+            side_effect=[discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")] + [regra] * 7)
         await self.tick()
         http.get_auto_moderation_rules.assert_not_awaited()
 
         self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
         await self.tick()
-        await self.tick()
+        await self.tick()  # a falha tem intervalo antes de tentar de novo
+        self.assertEqual(http.get_auto_moderation_rules.await_count, 1)
         enviadas = [c.kwargs for c in http.create_auto_moderation_rule.await_args_list]
-        *palavras, spam = enviadas
+        *palavras, spam, preset, mencoes = enviadas
         self.assertEqual([{c: e["trigger_metadata"][c] for c in listas[0]} for e in palavras], listas[1:])
-        self.assertEqual([e["trigger_type"] for e in enviadas], [1] * len(palavras) + [3])
-        self.assertFalse(spam.get("trigger_metadata"))
+        self.assertEqual([e["trigger_type"] for e in enviadas], [1] * len(palavras) + [3, 4, 5])
+        self.assertIsNone(spam.get("trigger_metadata"))
+        self.assertEqual(preset["trigger_metadata"], {"presets": [2, 3], "allow_list": []})
+        self.assertEqual(mencoes["trigger_metadata"], {"mention_total_limit": 5, "mention_raid_protection_enabled": True})
         for e in enviadas:
             self.assertEqual((e["event_type"], e["enabled"]), (1, True))
             self.assertEqual([a["type"] for a in e["actions"]], [1])
 
-    async def test_automod_nao_repete_o_filtro_de_spam(self):
+    def regra(self, id=70, nome="minha", tipo=1, filtro=None, **extra):
+        return {"id": str(id), "guild_id": str(GUILD), "name": nome, "creator_id": "9", "event_type": 1,
+                "trigger_type": tipo, "trigger_metadata": filtro or {}, "actions": [{"type": 1}],
+                "enabled": True, "exempt_roles": [], "exempt_channels": [], **extra}
+
+    async def test_automod_nao_repete_os_filtros_nativos(self):
         self.montar()
         http = self.satan.http
-        base = {"guild_id": str(GUILD), "creator_id": "9", "event_type": 1, "actions": [{"type": 1}],
-                "exempt_roles": [], "exempt_channels": []}
-        regras = [{**base, "id": str(i), "name": nome, "trigger_type": 1, "trigger_metadata": filtro, "enabled": True}
-                  for i, (nome, filtro) in enumerate(automod.listas().items(), 70)]
-        regras.append({**base, "id": "80", "name": "Block Spam", "trigger_type": 3, "trigger_metadata": {}, "enabled": False})
+        regras = [self.regra(i, nome, filtro=filtro) for i, (nome, filtro) in enumerate(automod.listas().items(), 70)]
+        regras.extend([
+            self.regra(80, "Block Spam", 3, enabled=False),
+            self.regra(81, "preset manual", 4, {"presets": [1]}),
+            self.regra(82, "menções manual", 5, {"mention_total_limit": 12}),
+        ])
         http.get_auto_moderation_rules = AsyncMock(return_value=regras)
         http.create_auto_moderation_rule = AsyncMock()
         self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
         await self.tick()
         http.get_auto_moderation_rules.assert_awaited_once()
         http.create_auto_moderation_rule.assert_not_awaited()
+
+    async def test_automod_nao_tenta_ultrapassar_seis_regras_de_palavras(self):
+        self.montar()
+        regras = [self.regra(70 + i, f"manual {i}", filtro={"keyword_filter": [f"manual{i}"]}) for i in range(6)]
+        self.satan.http.get_auto_moderation_rules = AsyncMock(return_value=regras)
+        self.satan.http.create_auto_moderation_rule = AsyncMock(return_value=self.regra())
+        with patch("builtins.print") as log:
+            self.assertTrue(await automod.criar_regras(self.guild))
+        criadas = [c.kwargs["trigger_type"] for c in self.satan.http.create_auto_moderation_rule.await_args_list]
+        self.assertEqual(criadas, [3, 4, 5])
+        self.assertTrue(any("limite de 6" in str(c) for c in log.call_args_list))
+
+    async def test_automod_reconhece_regex_manual_e_perfil_nao_substitui_regra_de_mensagem(self):
+        self.montar()
+        filtros = {"regex": {"keyword_filter": [], "regex_patterns": ["(?i)abc"]},
+                   "outra": {"keyword_filter": ["qualquer"], "regex_patterns": []}}
+        regras = [self.regra(70, "regex manual", filtro={"regex_patterns": ["(?i)abc"]}),
+                  self.regra(71, "regra de perfil", 6, {"keyword_filter": ["qualquer"]}, event_type=2)]
+        self.satan.http.get_auto_moderation_rules = AsyncMock(return_value=regras)
+        self.satan.http.create_auto_moderation_rule = AsyncMock(return_value=self.regra())
+        with patch.object(automod, "listas", return_value=filtros):
+            await automod.criar_regras(self.guild)
+        nomes = [c.kwargs["name"] for c in self.satan.http.create_auto_moderation_rule.await_args_list]
+        self.assertEqual(nomes, ["outra", "spam", "conteúdo sexual e ofensas de ódio", "menções em massa"])
+
+    async def test_automod_regex_isolada_nao_substitui_lista_de_palavras(self):
+        self.montar()
+        filtros = {"lista": {"keyword_filter": ["uma", "duas"], "regex_patterns": ["(?i)abc"]}}
+        self.satan.http.get_auto_moderation_rules = AsyncMock(return_value=[
+            self.regra(70, "regex manual", filtro={"regex_patterns": ["(?i)abc"]}),
+        ])
+        self.satan.http.create_auto_moderation_rule = AsyncMock(return_value=self.regra())
+        with patch.object(automod, "listas", return_value=filtros):
+            await automod.criar_regras(self.guild)
+        nomes = [c.kwargs["name"] for c in self.satan.http.create_auto_moderation_rule.await_args_list]
+        self.assertIn("lista", nomes)
+
+    async def test_automod_avisa_sobre_regras_desligadas_isentas_ou_sem_bloqueio(self):
+        self.montar()
+        regras = [self.regra(70, "privado", 3, enabled=False, exempt_roles=[str(GUILD)],
+                             actions=[{"type": 2, "metadata": {"channel_id": "123"}}])]
+        self.satan.http.get_auto_moderation_rules = AsyncMock(return_value=regras)
+        with patch.object(automod, "listas", return_value={}), patch("builtins.print") as log:
+            self.satan.http.create_auto_moderation_rule = AsyncMock(return_value=self.regra())
+            await automod.criar_regras(self.guild)
+        avisos = "\n".join(str(c) for c in log.call_args_list)
+        self.assertIn("desligadas", avisos)
+        self.assertIn("isentam @everyone", avisos)
+        self.assertIn("sem ação de bloquear", avisos)
+        self.assertNotIn("privado", avisos)
+
+    async def test_automod_tenta_de_novo_apos_falha_sem_repetir_sucesso(self):
+        self.montar()
+        self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
+        erro = discord.HTTPException(SimpleNamespace(status=500, reason="x"), "x")
+        self.satan.http.get_auto_moderation_rules = AsyncMock(return_value=[])
+        self.satan.http.create_auto_moderation_rule = AsyncMock(side_effect=[erro] + [self.regra()] * 8)
+        with patch.object(automod, "listas", return_value={"lista": {"keyword_filter": ["teste"], "regex_patterns": []}}):
+            await self.satan.arrumar_automod()
+            self.assertFalse(self.satan.automod_feito)
+            self.assertIsNotNone(self.satan.proxima_tentativa_automod)
+            await self.satan.arrumar_automod()
+            self.assertEqual(self.satan.http.get_auto_moderation_rules.await_count, 1)
+            self.satan.proxima_tentativa_automod = discord.utils.utcnow() - datetime.timedelta(seconds=1)
+            await self.satan.arrumar_automod()
+            self.assertTrue(self.satan.automod_feito)
+            await self.satan.arrumar_automod()
+            self.assertEqual(self.satan.http.get_auto_moderation_rules.await_count, 2)
+        self.assertEqual(self.satan.http.create_auto_moderation_rule.await_count, 8)
+
+    async def test_automod_tenta_de_novo_quando_a_busca_falha(self):
+        self.montar()
+        self.guild.default_role._permissions |= discord.Permissions(manage_guild=True).value
+        erro = discord.HTTPException(SimpleNamespace(status=500, reason="x"), "x")
+        with patch.object(bot, "criar_regras", AsyncMock(side_effect=[erro, None])) as criar:
+            await self.satan.arrumar_automod()
+            await self.satan.arrumar_automod()
+            self.assertEqual(criar.await_count, 1)
+            self.satan.proxima_tentativa_automod = discord.utils.utcnow() - datetime.timedelta(seconds=1)
+            await self.satan.arrumar_automod()
+            await self.satan.arrumar_automod()
+            self.assertEqual(criar.await_count, 2)
+            self.assertTrue(self.satan.automod_feito)
 
     def test_listas_cabem_no_automod(self):
         listas = automod.listas()
@@ -293,6 +491,16 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m.delete.await_count, int(apaga), (texto, extra))
 
         editada = self.msg("agora com www.link")
+        await self.satan.on_raw_message_edit(SimpleNamespace(message=editada))
+        editada.delete.assert_awaited_once()
+
+    async def test_mencoes_em_massa_em_mensagens_edicoes_e_encaminhamentos(self):
+        self.montar()
+        mencoes = " ".join(f"<@{100000000000000000 + i}>" for i in range(6))
+        for m in (self.msg(mencoes), self.msg("", encaminhada=[mencoes])):
+            await self.satan.on_message(m)
+            m.delete.assert_awaited_once()
+        editada = self.msg(mencoes)
         await self.satan.on_raw_message_edit(SimpleNamespace(message=editada))
         editada.delete.assert_awaited_once()
 

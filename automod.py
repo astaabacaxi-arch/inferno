@@ -1,4 +1,4 @@
-"""Regras do AutoMod do Discord: uma para cada lista de palavras/ e o filtro de spam pronto do Discord.
+"""Regras do AutoMod: listas de palavras/ e filtros nativos do Discord.
 
 Nas listas, uma por linha: negr* pega o que começa assim, *isso* pega em qualquer lugar da mensagem
 e, sem asterisco, só a palavra inteira. Linha entre barras (/n+e+g+r+/) já é uma regex pronta.
@@ -6,8 +6,10 @@ e, sem asterisco, só a palavra inteira. Linha entre barras (/n+e+g+r+/) já é 
 import re
 from pathlib import Path
 
+from filtro import MAX_MENCOES
+
 PALAVRAS = Path(__file__).parent / "palavras"
-# limites do Discord por servidor e por regra
+# limites do Discord por servidor e por regra (seis regras de palavras, não seis no total)
 MAX_REGRAS, MAX_PALAVRAS, MAX_LETRAS = 6, 1000, 60
 MAX_REGEX, MAX_LETRAS_REGEX = 10, 260
 
@@ -67,22 +69,61 @@ def listas():
 
 
 async def criar_regras(guild):
-    """Cria as regras que faltam. Regra que já existe fica como está, mesmo editada ou desligada."""
+    """Cria o que falta sem editar regras existentes; devolve False se alguma criação falhar."""
     import discord  # aqui dentro porque o scripts/setup_servidor.py usa as listas sem ter o discord.py
 
     regras = await guild.fetch_automod_rules()
-    existentes = [set(r.trigger.keyword_filter) for r in regras]
+    tipos = discord.AutoModRuleTriggerType
+    palavra = tipos.keyword
+    manuais = [r for r in regras if r.trigger.type is palavra]
+    nomes = {r.name for r in manuais}
+
+    if any(not r.enabled for r in regras):
+        print("::warning::automod: há regras desligadas; confira no Discord")
+    if any(guild.id in r.exempt_role_ids for r in regras):
+        print("::warning::automod: há regras que isentam @everyone; confira no Discord")
+    if any(r.event_type is discord.AutoModRuleEventType.message_send
+           and not any(a.type is discord.AutoModRuleActionType.block_message for a in r.actions)
+           for r in regras):
+        print("::warning::automod: há regras de mensagem sem ação de bloquear; confira no Discord")
+
+    def parecida(filtro):
+        # compara o conteúdo, sem confundir uma regex isolada com uma lista inteira de palavras
+        palavras = set(filtro.get("keyword_filter", []))
+        regexes = set(filtro.get("regex_patterns", []))
+        campo, esperados = ("keyword_filter", palavras) if palavras else ("regex_patterns", regexes)
+        for r in manuais:
+            tem = set(getattr(r.trigger, campo, []))
+            if esperados and len(tem & esperados) > len(esperados) / 2:
+                return True
+        return False
+
     faltam = {}
     for nome, filtro in listas().items():
-        palavras = set(filtro["keyword_filter"])
-        # compara também o conteúdo, pra não repetir uma lista que alguém colou à mão
-        if not (any(r.name == nome for r in regras) or any(len(tem & palavras) > len(palavras) / 2 for tem in existentes)):
+        if nome not in nomes and not parecida(filtro):
             faltam[nome] = discord.AutoModTrigger(**filtro)
-    spam = discord.AutoModRuleTriggerType.spam
-    if not any(r.trigger.type is spam for r in regras):  # o Discord só aceita uma por servidor
-        faltam["spam"] = discord.AutoModTrigger(type=spam)
-    criadas = 0
+
+    if not any(r.trigger.type is tipos.spam for r in regras):
+        faltam["spam"] = discord.AutoModTrigger(type=tipos.spam)
+    if not any(r.trigger.type is tipos.keyword_preset for r in regras):
+        faltam["conteúdo sexual e ofensas de ódio"] = discord.AutoModTrigger(
+            type=tipos.keyword_preset,
+            presets=discord.AutoModPresets(sexual_content=True, slurs=True),
+        )
+    if not any(r.trigger.type is tipos.mention_spam for r in regras):
+        faltam["menções em massa"] = discord.AutoModTrigger(
+            type=tipos.mention_spam, mention_limit=MAX_MENCOES, mention_raid_protection=True,
+        )
+
+    criadas = falhas = 0
+    quantidade_palavras = len(manuais)
+    limite_avisado = False
     for nome, trigger in faltam.items():
+        if trigger.type is palavra and quantidade_palavras >= MAX_REGRAS:
+            if not limite_avisado:
+                print("::warning::automod: limite de 6 regras de palavras atingido; regras existentes não foram alteradas")
+                limite_avisado = True
+            continue
         try:
             await guild.create_automod_rule(
                 name=nome,
@@ -92,6 +133,11 @@ async def criar_regras(guild):
                 enabled=True,
             )
             criadas += 1
+            if trigger.type is palavra:
+                quantidade_palavras += 1
         except discord.HTTPException as erro:
+            falhas += 1
             print(f"::warning::automod: não consegui criar \"{nome}\": {erro}")
-    print(f"::notice::automod: {len(regras)} regras já existiam, {criadas} criadas")
+    print(f"::notice::automod: {len(regras)} regras já existiam, {criadas} criadas"
+          + (f", {falhas} falharam" if falhas else ""))
+    return falhas == 0
