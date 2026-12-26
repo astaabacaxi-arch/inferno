@@ -1,4 +1,9 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod."""
+"""Bot Satan: confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
+
+Tudo que o bot nomeia vai na fonte pedida (fonte.py): nome do servidor,
+categorias, confessionário e calls — em texto normal só fica o que existe
+fora do servidor. Não existe canal #inferno nem painel."""
+
 import asyncio
 import datetime
 import os
@@ -10,68 +15,33 @@ from discord.ext import tasks
 from antiflood import AntiFlood
 from automod import criar_regras
 from filtro import violacoes
-from fonte import CALLS, CATEGORIA_CALLS, NOMES_ANTIGOS_CALLS, POSICOES_DAS_CALLS, numeros
+from fonte import (
+    CALLS, CATEGORIA_CALLS, CONFESSIONARIO, NOMES_ANTIGOS_CALLS, NOME_CONFESSIONARIO, NOME_SERVIDOR,
+    POSICOES_DAS_CALLS, SERVIDOR, SUBMUNDO, chave, estilizar,
+)
 
-SERVIDOR = "inferno"  # o bot só age no servidor com esse nome
-PAINEL = "inferno"
-CONFESSIONARIO = "confessionário"
 # recria na hora, no que vier primeiro; sem aviso de 𝟤𝟢 segundos e sem esperar nada
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
-CARMIM = 0x821116
-
-TITULO_PAINEL = "## Seja bem-vindo ao inferno."
-TEXTO_PAINEL = """\
-No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.
-
-Não tenha medo de ser banido ou silenciado. Não existem cargos, hierarquias ou privilégios. Todos são iguais."""
-FINAL_PAINEL = """\
-O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras?
-
-É isso que vamos descobrir."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
     manage_channels=True,
-    manage_guild=True,  # AutoMod e canal de mensagens do sistema
+    manage_guild=True,  # AutoMod, canal de mensagens do sistema e nome do servidor
     send_messages=True,
     manage_messages=True,
     read_message_history=True,
-    # só dá pra negar no #inferno o que o próprio bot tem
     add_reactions=True,
     create_public_threads=True,
     create_private_threads=True,
     send_messages_in_threads=True,
 )
-SO_LEITURA = dict(
-    send_messages=False,
-    add_reactions=False,
-    create_public_threads=False,
-    create_private_threads=False,
-    send_messages_in_threads=False,
-)
 
 
-def painel():
-    # numeros() troca qualquer dígito pelo 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫; as letras quem desenha é o app de cada um
-    view = discord.ui.LayoutView(timeout=None)
-    view.add_item(
-        discord.ui.Container(
-            discord.ui.TextDisplay(numeros(TITULO_PAINEL)),
-            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(numeros(TEXTO_PAINEL)),
-            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(numeros(FINAL_PAINEL)),
-            accent_colour=CARMIM,
-        )
-    )
-    return view
-
-
-def por_nome(guild, nome):
-    """Canais de texto com esse nome, do mais antigo para o mais novo."""
-    return sorted((c for c in guild.text_channels if c.name == nome), key=lambda c: c.id)
+def por_chave(guild, nome):
+    """Canais de texto com esse nome lógico (em qualquer fonte), do mais antigo para o mais novo."""
+    return sorted((c for c in guild.text_channels if chave(c.name) == chave(nome)), key=lambda c: c.id)
 
 
 class Satan(discord.Client):
@@ -79,7 +49,6 @@ class Satan(discord.Client):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.antiflood = AntiFlood()
-        self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
         self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
@@ -89,7 +58,8 @@ class Satan(discord.Client):
         self.trava_automod = asyncio.Lock()
 
     def servidor(self):
-        alvos = [g for g in self.guilds if SERVIDOR in g.name.casefold()]
+        # chave() reconhece o nome do servidor em texto normal ou já na fonte pedida
+        alvos = [g for g in self.guilds if chave(SERVIDOR) in chave(g.name)]
         return alvos[0] if len(alvos) == 1 and not alvos[0].unavailable else None
 
     async def on_ready(self):
@@ -102,7 +72,7 @@ class Satan(discord.Client):
             if faltam:
                 convite = discord.utils.oauth_url(self.user.id, permissions=PERMISSOES, scopes=("bot",))
                 print(f"::error::faltam permissões: {', '.join(faltam)}. Reconvide o bot: {convite}")
-        # na hora, sem esperar o primeiro tick do loop: painel, confessionário e calls já saem certos
+        # na hora, sem esperar o primeiro tick do loop: confessionário e calls já saem certos
         await self.arrumar_canais()
         if not self.manter_canais.is_running():
             self.manter_canais.start()
@@ -136,39 +106,33 @@ class Satan(discord.Client):
             if guild is None:
                 return
             try:
-                inferno = await self.garantir_inferno(guild)
-                await self.garantir_confessionario(guild, inferno)
+                submundo = await self._garantir_categoria(guild, SUBMUNDO)
+                await self.garantir_confessionario(guild, submundo)
                 await self.garantir_calls(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
+            # por último e sem derrubar o resto: renomear o servidor não pode travar confessionário/calls
+            await self.garantir_nome_servidor(guild)
 
-    async def garantir_inferno(self, guild):
-        existentes = por_nome(guild, PAINEL)
-        if existentes:
-            canal = existentes[0]
-        else:
-            confs = por_nome(guild, CONFESSIONARIO)
-            canal = await guild.create_text_channel(
-                PAINEL,
-                category=confs[0].category if confs else None,
-                overwrites={
-                    guild.default_role: discord.PermissionOverwrite(**SO_LEITURA),
-                    guild.me: discord.PermissionOverwrite(send_messages=True),
-                },
-            )
-        if self.painel_em != canal.id:
-            await self.publicar_painel(canal)
-            self.painel_em = canal.id
-        return canal
+    async def _garantir_categoria(self, guild, nome):
+        """A categoria de ``nome`` lógico já na fonte pedida (renomeia a que está em texto normal)."""
+        estilizado = estilizar(nome)
+        categorias = [c for c in guild.categories if chave(c.name) == chave(nome)]
+        if not categorias:
+            return await guild.create_category(estilizado)
+        categoria = sorted(categorias, key=lambda c: (c.position, c.id))[0]
+        if categoria.name != estilizado:
+            await categoria.edit(name=estilizado)
+        return categoria
 
-    async def publicar_painel(self, canal):
-        if canal.permissions_for(canal.guild.default_role).send_messages:
-            print(f"::warning::#{canal.name} já existia e está aberto: tire Enviar Mensagens do @everyone")
-        async for msg in canal.history(limit=20):
-            if msg.author == self.user:
-                await msg.edit(view=painel())
-                return
-        await canal.send(view=painel())
+    async def garantir_nome_servidor(self, guild):
+        """Nome do servidor na fonte pedida; falha aqui não impede o resto (ver arrumar_canais)."""
+        if guild.name == NOME_SERVIDOR or not guild.me.guild_permissions.manage_guild:
+            return
+        try:
+            await guild.edit(name=NOME_SERVIDOR)
+        except discord.HTTPException as erro:
+            print(f"::warning::não consegui renomear o servidor: {erro}")
 
     async def garantir_canal_sistema(self, guild, canal):
         """Define o confessionário como destino das mensagens do Discord, sem mudar as opções."""
@@ -184,12 +148,12 @@ class Satan(discord.Client):
             return
         self.canal_sistema_configurado = canal.id
 
-    async def garantir_confessionario(self, guild, inferno):
-        confs = por_nome(guild, CONFESSIONARIO)
+    async def garantir_confessionario(self, guild, submundo):
+        confs = por_chave(guild, CONFESSIONARIO)
         if not confs:
-            novo = await guild.create_text_channel(CONFESSIONARIO, category=inferno.category)
+            novo = await guild.create_text_channel(NOME_CONFESSIONARIO, category=submundo)
             await self.garantir_canal_sistema(guild, novo)
-            await novo.move(after=inferno, category=inferno.category)
+            await novo.move(beginning=True, category=submundo)
             return
 
         # o mais novo é o que vale; sobra só existe se uma troca anterior parou no meio
@@ -199,36 +163,40 @@ class Satan(discord.Client):
             for canal in sobras:
                 await canal.delete()
 
+        # nome sempre na fonte pedida: o clone da recriação herda o nome daqui
+        if atual.name != NOME_CONFESSIONARIO:
+            await atual.edit(name=NOME_CONFESSIONARIO)
+        if atual.category_id != submundo.id:
+            await atual.edit(category=submundo)
+
         # idade e total vêm do próprio canal, então reiniciar o bot não zera a contagem
         if self.contado_em != atual.id:
             self.total = len([m async for m in atual.history(limit=RECRIAR_COM_MENSAGENS)])
             self.contado_em = atual.id
         velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA
         if velho or self.total >= RECRIAR_COM_MENSAGENS:
-            novo = await atual.clone()  # mantém tópico, categoria e permissões
+            novo = await atual.clone()  # mantém nome (já na fonte), tópico, categoria e permissões
             self.contado_em, self.total = novo.id, 0
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
-            await novo.move(after=inferno, category=inferno.category)
+            await novo.move(beginning=True, category=submundo)
             await atual.delete()
             print("confessionário recriado")
             return
 
         await self.garantir_canal_sistema(guild, atual)
-        vizinhos = [c for c in guild.text_channels if c.category_id == inferno.category_id]
-        if vizinhos[0] != inferno:
-            await inferno.move(beginning=True)
-        elif vizinhos[1:2] != [atual]:
-            await atual.move(after=inferno, category=inferno.category)
+        vizinhos = [c for c in guild.text_channels if c.category_id == submundo.id]
+        if vizinhos and vizinhos[0].id != atual.id:
+            await atual.move(beginning=True)
 
     # ---------- calls ----------
 
     @staticmethod
     def _call_livre(guild, nome, usadas):
-        """Primeira call sem dono com esse nome (o nome novo ou o antigo da posição)."""
+        """Primeira call sem dono com esse nome (o nome novo ou o antigo da posição, em qualquer fonte)."""
         if not nome:
             return None
         return next(
-            (c for c in guild.voice_channels if c.id not in usadas and c.name.casefold() == nome.casefold()),
+            (c for c in guild.voice_channels if c.id not in usadas and chave(c.name) == chave(nome)),
             None,
         )
 
@@ -238,9 +206,7 @@ class Satan(discord.Client):
         Reaproveita a call antiga de cada posição (renomeia e acerta o limite) em vez de
         criar outra; o que sobrar com nome de call é duplicada de uma posição já ocupada.
         """
-        categorias = [c for c in guild.categories if c.name.casefold() == CATEGORIA_CALLS.casefold()]
-        categoria = (sorted(categorias, key=lambda c: (c.position, c.id))[0] if categorias
-                     else await guild.create_category(CATEGORIA_CALLS))
+        categoria = await self._garantir_categoria(guild, CATEGORIA_CALLS)
 
         usadas, atuais = set(), []
         for i, (nome, limite) in enumerate(CALLS):
@@ -253,7 +219,7 @@ class Satan(discord.Client):
             atuais.append(canal)
 
         for canal in list(guild.voice_channels):
-            if canal.id not in usadas and canal.name.casefold() in POSICOES_DAS_CALLS:
+            if canal.id not in usadas and chave(canal.name) in POSICOES_DAS_CALLS:
                 await canal.delete()
 
         # categoria errada acerta uma call por vez: no pedido em bloco o Discord só aceita
