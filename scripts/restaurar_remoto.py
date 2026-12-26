@@ -51,11 +51,24 @@ def descobrir(api):
     alvo = escolher(disponiveis)
     bot = api.get("/users/@me")
     permissoes = int(alvo.get("permissions", "0"))
+    base = f"/guilds/{alvo['id']}"
+    guild = api.get(base)
+    canais = api.get(base + "/channels")
+    cargos = api.get(base + "/roles")
+    try:
+        regras = api.get(base + "/auto-moderation/rules")
+    except ErroAPI:
+        regras = []
     return {"guild": {k: alvo.get(k) for k in ("id", "name", "permissions")},
             "bot": {k: bot.get(k) for k in ("id", "username", "global_name") if isinstance(bot, dict)},
             "total_guilds": len(disponiveis), "administrator": bool(permissoes & 8),
             "missing": [nome for nome, bit in (("manage_channels", 1 << 4), ("manage_guild", 1 << 5),
-                                                ("manage_roles", 1 << 28)) if not permissoes & 8 and not permissoes & bit]}
+                                                ("manage_roles", 1 << 28)) if not permissoes & 8 and not permissoes & bit],
+            "state": {"icon": guild.get("icon") if isinstance(guild, dict) else None,
+                      "system_channel_id": guild.get("system_channel_id") if isinstance(guild, dict) else None,
+                      "channels": [{k: c.get(k) for k in ("id", "name", "type", "parent_id")} for c in canais or []],
+                      "roles": [{k: r.get(k) for k in ("id", "name", "managed")} for r in cargos or []],
+                      "automod": [{k: r.get(k) for k in ("id", "name", "trigger_type")} for r in regras or []]}}
 
 
 def baixar(url):

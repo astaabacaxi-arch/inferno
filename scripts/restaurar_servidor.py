@@ -27,9 +27,18 @@ TIPOS_CRIAVEIS = {0, 2, 4, 5, 13, 14, 15, 16}
 
 
 class ErroAPI(Exception):
-    def __init__(self, status):
+    def __init__(self, status, codigo=None, metodo=None, rota=None):
         self.status = status
-        super().__init__(f"HTTP {status}")
+        self.codigo = codigo
+        self.metodo = metodo
+        self.rota = rota
+        detalhes = f"HTTP {status}"
+        if codigo is not None:
+            detalhes += f" (código {codigo})"
+        if metodo and rota:
+            partes = [":id" if p.isdigit() else p for p in rota.split("/")]
+            detalhes += f" em {metodo} {'/'.join(partes)}"
+        super().__init__(detalhes)
 
 
 class DiscordREST:
@@ -59,10 +68,15 @@ class DiscordREST:
                 if erro.code >= 500 and tentativa < 4:
                     time.sleep(2 ** tentativa)
                     continue
-                raise ErroAPI(erro.code) from None
+                try:
+                    corpo = json.loads(erro.read())
+                    codigo = corpo.get("code")
+                except (ValueError, OSError):
+                    codigo = None
+                raise ErroAPI(erro.code, codigo, metodo, rota) from None
             except (urllib.error.URLError, TimeoutError):
                 if tentativa == 4:
-                    raise ErroAPI(0) from None
+                    raise ErroAPI(0, metodo=metodo, rota=rota) from None
                 time.sleep(2 ** tentativa)
 
     def get(self, rota):
@@ -275,10 +289,9 @@ class Restaurador:
                 novo = self.canais.get(str(canal.get("id")))
                 if not novo or novo.startswith("novo-"):
                     continue
-                item = {"id": novo, "position": canal.get("position", 0)}
-                if canal.get("parent_id") and self.canais.get(str(canal["parent_id"])):
-                    item["parent_id"] = self.canais[str(canal["parent_id"])]
-                posicoes.append(item)
+                # parent_id já foi aplicado na criação/PATCH individual; o Discord só permite
+                # mudar um parent_id por requisição de posições.
+                posicoes.append({"id": novo, "position": canal.get("position", 0)})
             if posicoes:
                 self.api.patch(self.base + "/channels", posicoes)
 
@@ -371,6 +384,7 @@ class Restaurador:
             atual = por_chave.get((regra.get("name"), regra.get("trigger_type")))
             if atual:
                 if self.aplicar:
+                    payload.pop("trigger_type", None)  # tipo não pode ser alterado no PATCH
                     self.api.patch(self.base + f"/auto-moderation/rules/{atual['id']}", payload)
                 self.contar("atualizados")
             else:

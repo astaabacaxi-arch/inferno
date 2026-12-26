@@ -30,11 +30,13 @@ class RemotoTests(unittest.TestCase):
 
     def test_descobrir_nao_expoe_token(self):
         api = FakeAPI({"/users/@me/guilds?limit=200": [{"id": "1", "name": "inferno", "permissions": "8"}],
-                       "/users/@me": {"id": "2", "username": "Satan", "token": "segredo"}})
+                       "/users/@me": {"id": "2", "username": "Satan", "token": "segredo"},
+                       "/guilds/1": {"icon": "abc"}, "/guilds/1/channels": [{"id": "3", "name": "inferno", "type": 0}]})
         dados = remoto.descobrir(api)
         self.assertEqual(dados["guild"]["id"], "1")
         self.assertTrue(dados["administrator"])
         self.assertNotIn("token", dados["bot"])
+        self.assertEqual(dados["state"]["channels"][0]["name"], "inferno")
 
     def test_copia_avatar_antigo(self):
         antigo = FakeAPI({"/users/@me": {"id": "1", "avatar": "abc"}})

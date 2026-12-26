@@ -111,6 +111,23 @@ class RestaurarTests(unittest.TestCase):
             resultado = restore.carregar_backup(arquivo)
         self.assertEqual(resultado["_assets_bytes"]["guild_icon"]["bytes"], b"icone")
 
+    def test_posicoes_nao_repetem_parent_id(self):
+        api = FakeAPI()
+        restore.Restaurador(api, backup_base(), "200", aplicar=True).executar()
+        posicoes = next(c for m, r, c in api.chamadas if m == "PATCH" and r == "/guilds/200/channels")
+        self.assertTrue(all("parent_id" not in item for item in posicoes))
+
+    def test_patch_automod_nao_envia_trigger_type(self):
+        api = FakeAPI()
+        api.respostas["/guilds/200/auto-moderation/rules"] = [{"id": "99", "name": "Regra", "trigger_type": 1}]
+        restore.Restaurador(api, backup_base(), "200", aplicar=True).executar()
+        regra = next(c for m, r, c in api.chamadas if m == "PATCH" and r == "/guilds/200/auto-moderation/rules/99")
+        self.assertNotIn("trigger_type", regra)
+
+    def test_erro_api_oculta_ids(self):
+        erro = restore.ErroAPI(400, 40009, "PATCH", "/guilds/123/channels")
+        self.assertEqual(str(erro), "HTTP 400 (código 40009) em PATCH /guilds/:id/channels")
+
     def test_nao_consulta_mensagens(self):
         api = FakeAPI()
         restore.Restaurador(api, backup_base(), "200", aplicar=True).executar()
