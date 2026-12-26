@@ -35,6 +35,14 @@ on:
         description: certificado público DER em base64 para cifrar o diagnóstico do dono
         type: string
         default: ''
+      restaurar:
+        description: restaurar o modelo no servidor do bot novo
+        type: boolean
+        default: false
+      restaurar_public_cert:
+        description: certificado público DER em base64 para cifrar o destino descoberto
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -52,7 +60,7 @@ jobs:
         with:
           fetch-depth: 0  # o histórico de palavras/ mostra o que foi posto à mão no Discord
       - name: ajustar canais
-        if: ${{ !inputs.backup && !inputs.dono }}
+        if: ${{ !inputs.backup && !inputs.dono && !inputs.restaurar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
@@ -60,7 +68,7 @@ jobs:
           APAGAR: ${{ inputs.apagar }}
         run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"
       - name: gerar backup cifrado
-        if: ${{ inputs.backup && !inputs.dono }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           BACKUP_PUBLIC_CERT: ${{ inputs.backup_public_cert }}
@@ -76,13 +84,13 @@ jobs:
             -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           rm -f "$RUNNER_TEMP/inferno-backup.zip" "$RUNNER_TEMP/backup-cert.der" "$RUNNER_TEMP/backup-cert.pem"
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.backup && !inputs.dono }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar }}
         with:
           name: inferno-backup-encrypted
           path: backups/inferno-backup.enc
           retention-days: 1
       - name: salvar cópia cifrada na branch atual
-        if: ${{ inputs.backup && !inputs.dono && inputs.backup_commit }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar && inputs.backup_commit }}
         run: |
           set -euo pipefail
           git add -f backups/inferno-backup.enc
@@ -92,7 +100,7 @@ jobs:
             commit -m 'chore: encrypted Inferno server backup'
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: consultar dono da aplicação
-        if: ${{ inputs.dono }}
+        if: ${{ inputs.dono && !inputs.restaurar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DONO_PUBLIC_CERT: ${{ inputs.dono_public_cert }}
@@ -107,3 +115,48 @@ jobs:
             -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           printf '::notice::DONO_BOT_CIFRADO=%s\n' "$(base64 -w0 "$RUNNER_TEMP/dono-bot.enc")"
           rm -f "$RUNNER_TEMP/dono-bot.json" "$RUNNER_TEMP/dono-cert.der" "$RUNNER_TEMP/dono-cert.pem" "$RUNNER_TEMP/dono-bot.enc"
+      - name: restaurar servidor com bot novo
+        if: ${{ inputs.restaurar }}
+        env:
+          DISCORD_RESTORE_TOKEN: ${{ secrets.DISCORD_RESTORE_TOKEN }}
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          RESTAURAR_PUBLIC_CERT: ${{ inputs.restaurar_public_cert }}
+        run: |
+          set -euo pipefail
+          test -n "$DISCORD_RESTORE_TOKEN" || { echo '::error::secret DISCORD_RESTORE_TOKEN não configurado'; exit 1; }
+          test -n "$RESTAURAR_PUBLIC_CERT" || { echo '::error::certificado público da restauração não informado'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/restore"
+          openssl req -x509 -newkey rsa:3072 -nodes -keyout "$RUNNER_TEMP/restore/key.pem" \
+            -out "$RUNNER_TEMP/restore/cert.pem" -days 1 -subj '/CN=Inferno Restore' >/dev/null 2>&1
+          printf '::notice::RESTORE_PUBLIC_CERT=%s\n' "$(openssl x509 -in "$RUNNER_TEMP/restore/cert.pem" -outform DER | base64 -w0)"
+          printf '%s' "$RESTAURAR_PUBLIC_CERT" | base64 --decode > "$RUNNER_TEMP/restore/target-cert.der"
+          openssl x509 -inform DER -in "$RUNNER_TEMP/restore/target-cert.der" -out "$RUNNER_TEMP/restore/target-cert.pem"
+          python3 scripts/restaurar_remoto.py --descobrir --saida "$RUNNER_TEMP/restore/target.json"
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/restore/target.json" \
+            -out "$RUNNER_TEMP/restore/target.enc" -recip "$RUNNER_TEMP/restore/target-cert.pem" \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          printf '::notice::RESTORE_TARGET_CIFRADO=%s\n' "$(base64 -w0 "$RUNNER_TEMP/restore/target.enc")"
+          mkdir -p backups
+          cp "$RUNNER_TEMP/restore/cert.pem" "backups/restaurar-${GITHUB_RUN_ID}.cert"
+          cp "$RUNNER_TEMP/restore/target.enc" "backups/restaurar-${GITHUB_RUN_ID}.target.enc"
+          git add -f "backups/restaurar-${GITHUB_RUN_ID}.cert" "backups/restaurar-${GITHUB_RUN_ID}.target.enc"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'chore: publish restore handshake'
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          arquivo="backups/restaurar-payload-${GITHUB_RUN_ID}.enc"
+          for tentativa in $(seq 1 120); do
+            git fetch -q origin "$GITHUB_REF_NAME"
+            if git cat-file -e "FETCH_HEAD:$arquivo" 2>/dev/null; then
+              git show "FETCH_HEAD:$arquivo" > "$RUNNER_TEMP/restore/payload.enc"
+              openssl cms -decrypt -binary -inform DER -in "$RUNNER_TEMP/restore/payload.enc" \
+                -recip "$RUNNER_TEMP/restore/cert.pem" -inkey "$RUNNER_TEMP/restore/key.pem" \
+                -out "$RUNNER_TEMP/restore/modelo.zip"
+              break
+            fi
+            sleep 5
+          done
+          test -f "$RUNNER_TEMP/restore/modelo.zip" || { echo '::error::payload cifrado não recebido'; exit 1; }
+          guild=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["guild"]["id"])' "$RUNNER_TEMP/restore/target.json")
+          python3 scripts/restaurar_remoto.py --aplicar --backup "$RUNNER_TEMP/restore/modelo.zip" --guild-id "$guild"
+          rm -rf "$RUNNER_TEMP/restore"

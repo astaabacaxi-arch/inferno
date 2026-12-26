@@ -2,6 +2,11 @@ name: run-bot
 
 on:
   workflow_dispatch:
+    inputs:
+      novo:
+        description: usar o token do bot novo sem mexer no bot antigo
+        type: boolean
+        default: false
   schedule:
     - cron: '37 */5 * * *'
 
@@ -10,7 +15,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: bot-run
+  group: ${{ inputs.novo && 'bot-run-novo' || 'bot-run' }}
   cancel-in-progress: false
 
 jobs:
@@ -18,10 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+      DISCORD_TOKEN: ${{ inputs.novo && secrets.DISCORD_RESTORE_TOKEN || secrets.DISCORD_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      DB_PATH: ${{ secrets.DB_PATH }}
+      DB_PATH: ${{ inputs.novo && 'dados-novo.db' || secrets.DB_PATH }}
       BOT_REF: ${{ github.ref_name }}
+      BOT_NOVO: ${{ inputs.novo && 'true' || 'false' }}
     steps:
       - name: marcar inicio do job
         run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -131,7 +137,7 @@ jobs:
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/run.yml/dispatches" \
-              -d "$(jq -nc --arg ref "$BOT_REF" '{ref: $ref}')"; then
+              -d "$(jq -nc --arg ref "$BOT_REF" --arg novo "$BOT_NOVO" 'if $novo == "true" then {ref: $ref, inputs: {novo: "true"}} else {ref: $ref} end')"; then
               echo "== nova run disparada =="
               exit 0
             fi
