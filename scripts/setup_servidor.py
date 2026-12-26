@@ -191,13 +191,13 @@ def main():
     ids_chamadas = {c["id"] for c in chamadas}
     extras = [c for c in existentes if c["type"] == VOZ and c.get("parent_id") == pai_calls
               and c["id"] not in ids_chamadas]
-    payload = [{"id": c["id"], "position": i, "parent_id": pai_calls}
-               for i, c in enumerate([*chamadas, *extras])]
-    if any(c.get("position") != p["position"] or c.get("parent_id") != pai_calls
-           for c, p in zip([*chamadas, *extras], payload)):
+    # sem parent_id no bloco: o Discord aceita no máximo um canal com parent_id mudando
+    # por pedido (40009); categoria errada o garantir() já acertou um a um acima
+    payload = [{"id": c["id"], "position": i} for i, c in enumerate([*chamadas, *extras])]
+    if any(c.get("position") != p["position"] for c, p in zip([*chamadas, *extras], payload)):
         api("PATCH", f"/guilds/{guild}/channels", payload)
         for canal, p in zip([*chamadas, *extras], payload):
-            canal.update(position=p["position"], parent_id=pai_calls)
+            canal.update(position=p["position"])
 
 
 if __name__ == "__main__":

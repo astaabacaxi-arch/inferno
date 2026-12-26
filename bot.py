@@ -256,13 +256,19 @@ class Satan(discord.Client):
             if canal.id not in usadas and canal.name.casefold() in POSICOES_DAS_CALLS:
                 await canal.delete()
 
-        # ordem e categoria num pedido só: mover uma a uma leria o cache ainda não atualizado
+        # categoria errada acerta uma call por vez: no pedido em bloco o Discord só aceita
+        # uma mudança de parent_id (40009), então o bloco abaixo só carrega posições
+        for canal in atuais:
+            if canal.category_id != categoria.id:
+                await canal.edit(category=categoria)
+
+        # ordem num pedido só: mover uma a uma leria o cache ainda não atualizado
         # da jogada anterior e desfaria a ordem; as outras calls da categoria vão pro fim
         extras = [c for c in categoria.voice_channels if c.id not in usadas]
         ordem = [*atuais, *extras]
         if [c.id for c in categoria.voice_channels] != [c.id for c in ordem] or \
                 any(c.category_id != categoria.id for c in atuais):
-            payload = [{"id": c.id, "position": i, "parent_id": categoria.id} for i, c in enumerate(ordem)]
+            payload = [{"id": c.id, "position": i} for i, c in enumerate(ordem)]
             await self.http.bulk_channel_update(guild.id, payload)
 
     # ---------- mensagens ----------
