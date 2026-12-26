@@ -5,8 +5,10 @@ as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplic
 Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord; --simular só vale aí, como prévia.
+Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
+submundo com #inferno/#confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢.
 O bot.py cuida do #inferno, do #confessionário e das calls.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--palavras] [--apagar nome,nome]
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -25,6 +27,12 @@ from fonte import CALLS, CALLS_ANTIGAS
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
+PAINEL = "inferno"
+CONFESSIONARIO = "confessionário"
+# o que o --limpar mantém, além das calls de fonte.CALLS: submundo com esses textos, abatedouro com as calls
+TEXTOS_PERMITIDOS = [PAINEL, CONFESSIONARIO]
+# SO_LEITURA do bot.py (send_messages, add_reactions, threads) nos bits do Discord
+NAO_ESCREVE = (1 << 11) | (1 << 6) | (1 << 34) | (1 << 35) | (1 << 38)
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
 
 # (nome, descrição)
@@ -114,6 +122,8 @@ def main():
                         help="só vale com --palavras (prévia do AutoMod); os canais são aplicados na hora")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
+    parser.add_argument("--limpar", action="store_true",
+                        help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
     opcoes = parser.parse_args()
     simular = opcoes.simular
@@ -130,15 +140,20 @@ def main():
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
 
-    if opcoes.listar:
-        por_id = {c["id"]: c["name"] for c in existentes}
+    def texto_dos_canais(canais):
+        # um aviso só: o GitHub corta os avisos de uma run em dez, então listar um por canal esconde o resto
+        por_id = {c["id"]: c["name"] for c in canais}
         rotulo = {TEXTO: "texto", VOZ: "call", CATEGORIA: "categoria"}
-        for canal in sorted(existentes, key=lambda c: (c["type"] != CATEGORIA,
-                                                      por_id.get(c.get("parent_id") or "", ""),
-                                                      c.get("position", 0), c["id"])):
+        partes = []
+        for canal in sorted(canais, key=lambda c: (c["type"] != CATEGORIA,
+                                                   por_id.get(c.get("parent_id") or "", ""),
+                                                   c.get("position", 0), c["id"])):
             pai = por_id.get(canal.get("parent_id") or "", "")
-            avisar(f"{rotulo.get(canal['type'], canal['type'])}: {canal['name']}" + (f" em {pai}" if pai else ""))
-        avisar(f"total: {len(existentes)} canais")
+            partes.append(f"{rotulo.get(canal['type'], canal['type'])}:{canal['name']}" + (f"({pai})" if pai else ""))
+        return ", ".join(partes)
+
+    if opcoes.listar:
+        avisar(f"canais ({len(existentes)}): {texto_dos_canais(existentes)}")
         return
 
     if simular:
@@ -214,6 +229,56 @@ def main():
         api("PATCH", f"/guilds/{guild}/channels", payload)
         for canal, p in zip([*chamadas, *extras], payload):
             canal.update(position=p["position"])
+
+    if not opcoes.limpar:
+        return
+
+    # --limpar: fica só submundo com #inferno/#confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢;
+    # o resto (categoria duplicada, canal de restauração, call avulsa) sai, um por um
+    def primeiro(tipo, nome):
+        achados = [c for c in existentes if c["type"] == tipo and c["name"].casefold() == nome.casefold()]
+        return sorted(achados, key=lambda c: (c.get("position", 0), c["id"]))[0] if achados else None
+
+    subprocesso = next(c for c in existentes if c["type"] == CATEGORIA and c["name"].casefold() == "submundo")
+    manter = {subprocesso["id"], pai_calls, *ids_chamadas}
+    for nome in TEXTOS_PERMITIDOS:
+        canal = primeiro(TEXTO, nome)
+        if canal is not None:
+            manter.add(canal["id"])
+            if canal.get("parent_id") != subprocesso["id"]:  # #inferno solto vai pra submundo
+                api("PATCH", f"/channels/{canal['id']}", {"parent_id": subprocesso["id"]})
+                canal["parent_id"] = subprocesso["id"]
+
+    if primeiro(TEXTO, PAINEL) is None:  # sem #inferno, cria no modelo do bot (só o bot escreve)
+        servidor = api("GET", f"/guilds/{guild}")
+        todos = next(r for r in servidor["roles"] if r["name"] == "@everyone")["id"]
+        eu = api("GET", "/users/@me")["id"]
+        canal = api("POST", f"/guilds/{guild}/channels", {
+            "name": PAINEL, "type": TEXTO, "parent_id": subprocesso["id"],
+            "permission_overwrites": [
+                {"id": todos, "type": 0, "allow": 0, "deny": NAO_ESCREVE},
+                {"id": eu, "type": 1, "allow": 1 << 11, "deny": 0},
+            ],
+        })
+        existentes.append(canal)
+        manter.add(canal["id"])
+        avisar(f"criado: {canal['name']}")
+
+    confessionario = primeiro(TEXTO, CONFESSIONARIO)
+    servidor = api("GET", f"/guilds/{guild}")
+    if servidor.get("system_channel_id") not in manter and confessionario is not None:
+        api("PATCH", f"/guilds/{guild}", {"system_channel_id": confessionario["id"]})
+
+    falhas = []
+    for canal in sorted((c for c in existentes if c["id"] not in manter),
+                        key=lambda c: (c["type"] == CATEGORIA, c.get("position", 0), c["id"])):
+        if api("DELETE", f"/channels/{canal['id']}", ignorar_erro=True) is None:
+            falhas.append(canal)
+            avisar(f"não apagou: {canal['name']}")
+        else:
+            avisar(f"apagado: {canal['name']}")
+    existentes[:] = [c for c in existentes if c["id"] in manter or any(c is f for f in falhas)]
+    avisar(f"restam ({len(existentes)}): {texto_dos_canais(existentes)}")
 
 
 if __name__ == "__main__":

@@ -37,15 +37,26 @@ def antigas():
 
 
 class ApiFalsa:
-    def __init__(self, canais):
+    def __init__(self, canais, sem_permissao=()):
         self.canais = copy.deepcopy(canais)
         self.chamadas = []
         self.proximo = 100
+        self.sem_permissao = set(sem_permissao)
 
-    def __call__(self, metodo, rota, corpo=None):
+    def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
         self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
         if rota == "/users/@me/guilds":
             return [{"id": "1", "name": "inferno", "permissions": "0"}]
+        if rota == "/users/@me":
+            return {"id": "99"}
+        if metodo == "GET" and rota == "/guilds/1":
+            return {"system_channel_id": "11", "roles": [{"id": "1", "name": "@everyone"}]}
+        if metodo == "DELETE" and rota.startswith("/channels/"):
+            alvo = rota.rsplit("/", 1)[1]
+            if alvo in self.sem_permissao:
+                return None if ignorar_erro else (_ for _ in ()).throw(AssertionError("403"))
+            self.canais = [c for c in self.canais if c["id"] != alvo]
+            return {}
         if metodo == "GET" and rota == "/guilds/1/channels":
             return copy.deepcopy(self.canais)
         if metodo == "POST" and rota == "/guilds/1/channels":
@@ -104,6 +115,32 @@ class SetupServidorTests(unittest.TestCase):
         self.rodar(api, "--listar")
         self.assertEqual(api.canais, antes)
         self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_limpar_deixa_so_o_que_foi_pedido(self):
+        canais = antigas() + [
+            canal(15, "inferno", 0, 3, 12),            # texto pedido, na categoria errada
+            canal(50, "anúncios", 0, 4, 10),            # extra
+            canal(51, "salaavulsa", 2, 0, 12, user_limit=0),  # call extra
+            canal(13, "conclave", 4, 2),                # categoria extra
+            canal(14, "submundo", 4, 3),                # duplicada
+            canal(53, "confessionário", 0, 5, 10),      # duplicado
+        ]
+        api = ApiFalsa(canais)
+        self.rodar(api, "--limpar")
+        nomes = sorted(c["name"] for c in api.canais)
+        self.assertEqual(nomes, sorted(["submundo", "abatedouro", "inferno", "confessionário"]
+                                       + [n for n, _ in fonte.CALLS]))
+        por_id = {c["id"]: c for c in api.canais}
+        self.assertEqual(por_id["15"]["parent_id"], "10")  # #inferno adotado pela submundo
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
+
+    def test_limpar_cria_inferno_quando_falta_e_tolera_canal_irremovivel(self):
+        api = ApiFalsa(antigas() + [canal(50, "trancado", 0, 0, 10)], sem_permissao={"50"})
+        self.rodar(api, "--limpar")
+        por_nome = {c["name"]: c for c in api.canais}
+        self.assertIn("inferno", por_nome)  # criado no modelo do bot
+        self.assertEqual(len(por_nome["inferno"]["permission_overwrites"]), 2)
+        self.assertIn("trancado", por_nome)  # o Discord recusou, o resto foi limpo mesmo assim
 
     def rodar(self, api, *args):
         with patch.object(setup, "api", api), patch.dict(os.environ, {"DISCORD_TOKEN": "x"}), \
