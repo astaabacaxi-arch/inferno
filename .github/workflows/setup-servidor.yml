@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       limpar:
-        description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abatedouro/𝟢𝟢𝟣-𝟢𝟣𝟢)
+        description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abatedouro/001-010)
         type: boolean
         default: false
       palavras:

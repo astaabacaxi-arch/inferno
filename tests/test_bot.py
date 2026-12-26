@@ -35,12 +35,12 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             "id": str(EU), "username": "Satan", "discriminator": "0", "avatar": None, "bot": True})
         base = [dados_canal(CAT, "submundo", 0, 4, None)]
         afk = CALLS
-        if calls == "prontas":  # categoria e calls 𝟢𝟢𝟣..𝟢𝟣𝟢 já certas: arrumar_canais não toca nelas
+        if calls == "prontas":  # categoria e calls 001..010 já certas: arrumar_canais não toca nelas
             base.append(dados_canal(CAT_CALLS, "abatedouro", 1, 4, None))
             base += [dados_canal(20 + i, nome_call, i, 2, CAT_CALLS, bitrate=64000, user_limit=limite)
                      for i, (nome_call, limite) in enumerate(fonte.CALLS)]
             afk = 20
-        elif calls == "antigas":  # as temáticas, fora de ordem, pra virar 𝟢𝟢𝟣..𝟢𝟣𝟢
+        elif calls == "antigas":  # as temáticas, fora de ordem, pra virar 001..010
             antigas = [("sangria", 2), ("profanação", 3), ("carnificina", 4), ("sacrifício", 5),
                        ("possessão", 6), ("esfolamento", 7), ("matadouro", 9)]
             base.append(dados_canal(CAT_CALLS, "abatedouro", 1, 4, None))
@@ -263,7 +263,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(chamada.kwargs), {"reason", "system_channel_id"})
         self.assertEqual(self.guild.system_channel, canal)
         self.assertEqual(self.guild.system_channel_flags.value, 3)
-        self.assertEqual(self.guild.afk_channel.id, 20)  # a call 𝟢𝟢𝟣, no cenário padrão
+        self.assertEqual(self.guild.afk_channel.id, 20)  # a call 001, no cenário padrão
         await self.tick()
         self.satan.http.edit_guild.assert_awaited_once()
 

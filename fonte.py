@@ -1,16 +1,12 @@
-"""Nomes em letras normais, os dígitos das calls e a lista delas na ordem certa.
+"""Nomes e números normais, e a lista das calls na ordem certa.
 
 ``normalizar``/``chave`` continuam reconhecendo nome já estilizado em outra
-família (ex.: ``𝖺𝖻𝗂𝗌𝗆𝗈`` ou ``𝖼𝗈𝗇𝖿𝖾𝗌𝗌𝗂𝗈𝗇𝖺́𝗋𝗂𝗈``) pra achar canal antigo e
-voltar as letras ao normal, sem trocar a palavra que o dono escolheu.
-Só os dígitos das calls ficam na fonte pedida: ``𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫``.
+família (ex.: ``𝖺𝖻𝗂𝗌𝗆𝗈``, ``𝖼𝗈𝗇𝖿𝖾𝗌𝗌𝗂𝗈𝗇𝖺́𝗋𝗂𝗈`` ou ``𝟢𝟣𝟢``) pra achar canal
+antigo e voltar letra/dígito ao normal, sem trocar a palavra que o dono escolheu.
 Este módulo não depende do discord.py, para o scripts/setup_servidor.py
 poder importar sem ele instalado.
 """
 import unicodedata
-
-NUMEROS = "𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫"  # 0 1 2 3 4 5 6 7 8 9, como pedido nas calls
-_DIGITOS = str.maketrans("0123456789", NUMEROS)
 # famílias com (capital, minúscula) só pra reconhecer nome já estilizado em outra fonte
 _FAMILIAS = [
     (0x1D400, 0x1D41A),  # bold
@@ -39,11 +35,6 @@ CATEGORIA_CALLS = "abatedouro"
 CONFESSIONARIO = "confessionário"
 
 
-def numeros(texto):
-    """Troca os dígitos de ``texto`` pela fonte 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫 (só as calls usam isto)."""
-    return texto.translate(_DIGITOS)
-
-
 def normalizar(texto):
     """Volta letra/dígito estilizado pro normal (𝖺->a, 𝟢->0), compondo o acento (NFC)."""
     return unicodedata.normalize("NFC", "".join(_REVERSO.get(c, c) for c in texto))
@@ -65,8 +56,8 @@ NOME_ABATEDOURO = CATEGORIA_CALLS
 NOME_CONFESSIONARIO = CONFESSIONARIO
 
 # (nome, limite de pessoas; 0 = aberta pra todo mundo), na ordem da categoria:
-# a 𝟢𝟢𝟣 é a call que todo mundo pode entrar, a 𝟢𝟢𝟤 aceita 𝟤, e assim até a 𝟢𝟣𝟢 com 𝟣𝟢.
-CALLS = [(numeros(f"{i:03d}"), 0 if i == 1 else i) for i in range(1, 11)]
+# a 001 é a call que todo mundo pode entrar, a 002 aceita 2, e assim até a 010 com 10.
+CALLS = [(f"{i:03d}", 0 if i == 1 else i) for i in range(1, 11)]
 # nome que a call de cada posição tinha antes, na mesma ordem (None = não existia):
 # reaproveitar esse canal evita perder quem estiver nele e evita duplicar.
 NOMES_ANTIGOS_CALLS = [
