@@ -177,10 +177,10 @@ def main():
         avisar(f"servidor renomeado: {estilizar(SERVIDOR)}")
 
     def nome_novo(canal):
-        # todo nome volta pra fonte pedida, esteja em texto normal ou em outra família
+        # nome de canal volta pra fonte pedida; categoria existente fica como o dono trocou
         nome = chave(canal["name"])
         if canal["type"] == CATEGORIA:
-            return estilizar(RENOMEAR.get(nome, nome))
+            return estilizar(RENOMEAR[nome]) if nome in RENOMEAR else canal["name"]
         if canal["type"] == VOZ:
             # a call antiga vira a numerada da sua posição (sangria -> 𝟢𝟢𝟤, matadouro -> 𝟢𝟢𝟫…)
             if nome in CALLS_ANTIGAS:
@@ -205,9 +205,12 @@ def main():
         for canal in existentes:
             if (canal["type"] == dados["type"]
                     and chave(canal["name"]) == chave(dados["name"])):
-                # já existe: acerta limite, categoria e tópico na hora, se estiverem errados
+                # já existe: acerta nome/limite/tópico na hora; categoria NÃO — onde o dono
+                # deixou o canal (e o nome que ele deu à categoria) fica como está
                 mudancas = {k: v for k, v in dados.items()
-                            if k not in ("type", "permission_overwrites") and canal.get(k) != v}
+                            if k not in ("type", "permission_overwrites", "parent_id")
+                            and not (dados["type"] == CATEGORIA and k == "name")
+                            and canal.get(k) != v}
                 if dados["type"] == VOZ:
                     # call sem escrita de texto, mantendo o resto das permissões que ela já tem
                     atuais = [dict(o) for o in canal.get("permission_overwrites") or []]
@@ -231,16 +234,27 @@ def main():
         avisar(f"criado: {dados['name']}")
         return canal["id"]
 
+    def pai_do_grupo(categoria, canais):
+        # categoria atual do grupo: a do primeiro canal que já existe, onde o dono o deixou;
+        # só cria a categoria (estilizada) se nenhum canal do grupo existe ainda
+        for dados in canais:
+            dono = next((c for c in existentes if c["type"] == dados["type"]
+                         and chave(c["name"]) == chave(dados["name"])), None)
+            if dono is not None:
+                return dono.get("parent_id")
+        return garantir({"name": estilizar(categoria), "type": CATEGORIA})
+
+    pais = {}
     for categoria, canais in ESTRUTURA:
-        pai = garantir({"name": estilizar(categoria), "type": CATEGORIA})
+        pai = pai_do_grupo(categoria, canais)
+        pais[categoria] = pai
         for dados in canais:
             extra = {"permission_overwrites": [{"id": guild, "type": 0, "allow": 0, "deny": 1 << 11}]} \
                 if dados["type"] == VOZ else {}  # call nova já nasce sem escrita de texto
-            garantir({**dados, "parent_id": pai, **extra})
+            garantir({**dados, **({"parent_id": pai} if pai else {}), **extra})
 
     # ordem das calls num pedido só: 𝟢𝟢𝟣, 𝟢𝟢𝟤, … 𝟢𝟣𝟢; as outras calls da categoria vão pro fim
-    pai_calls = next(c["id"] for c in existentes
-                     if c["type"] == CATEGORIA and chave(c["name"]) == chave(CATEGORIA_CALLS))
+    pai_calls = pais[CATEGORIA_CALLS]
     chamadas = [next(c for c in existentes if c["type"] == VOZ and chave(c["name"]) == chave(nome))
                 for nome, _ in CALLS]
     ids_chamadas = {c["id"] for c in chamadas}
@@ -257,21 +271,18 @@ def main():
     if not opcoes.limpar:
         return
 
-    # --limpar: fica só submundo com o confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢;
-    # o resto (categoria duplicada, canal de restauração, call avulsa) sai, um por um
+    # --limpar: ficam o confessionário e as calls 𝟢𝟢𝟣..𝟢𝟣𝟢, nas categorias onde já estão
+    # (categoria trocada pelo dono não volta); o resto (duplicada, canal de restauração) sai um por um
     def primeiro(tipo, nome):
         achados = [c for c in existentes if c["type"] == tipo and chave(c["name"]) == chave(nome)]
         return sorted(achados, key=lambda c: (c.get("position", 0), c["id"]))[0] if achados else None
 
-    subprocesso = primeiro(CATEGORIA, SUBMUNDO)
-    manter = {subprocesso["id"], pai_calls, *ids_chamadas}
+    # categorias que ficam: as que hoje guardam os canais pedidos (pais), mesmo se o dono as trocou
+    manter = {p for p in pais.values() if p} | ids_chamadas
     for nome in TEXTOS_PERMITIDOS:
         canal = primeiro(TEXTO, nome)
         if canal is not None:
             manter.add(canal["id"])
-            if canal.get("parent_id") != subprocesso["id"]:
-                api("PATCH", f"/channels/{canal['id']}", {"parent_id": subprocesso["id"]})
-                canal["parent_id"] = subprocesso["id"]
 
     confessionario = primeiro(TEXTO, CONFESSIONARIO)
     servidor = api("GET", f"/guilds/{guild}")

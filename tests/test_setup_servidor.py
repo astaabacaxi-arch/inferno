@@ -134,10 +134,24 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiFalsa(canais)
         self.rodar(api, "--limpar")
         nomes = sorted(c["name"] for c in api.canais)
-        self.assertEqual(nomes, sorted([fonte.estilizar("submundo"), fonte.estilizar("abatedouro"),
+        # sepulcro vira submundo estilizada (renomeação histórica); abatedouro fica como está no servidor
+        self.assertEqual(nomes, sorted([fonte.estilizar("submundo"), "abatedouro",
                                         fonte.NOME_CONFESSIONARIO]
                                        + [n for n, _ in fonte.CALLS]))
         self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
+
+    def test_limpar_respeita_categoria_trocada_pelo_dono(self):
+        canais = antigas()
+        for canal in canais:
+            if canal["id"] == "12":
+                canal["name"] = "conclave"  # o dono trocou o nome da categoria das calls
+        api = ApiFalsa(canais)
+        self.rodar(api, "--limpar")
+        por_id = {c["id"]: c for c in api.canais}
+        self.assertEqual(por_id["12"]["name"], "conclave")  # não renomeia de volta
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
+        self.assertTrue(all(c["parent_id"] == "12" for c in api.vozes()))  # calls não mudam de categoria
+        self.assertFalse(any(fonte.chave(c["name"]) == "abatedouro" for c in api.canais))
 
     def test_limpar_tolera_canal_irremovivel_e_run_normal_apaga_inferno(self):
         api = ApiFalsa(antigas() + [canal(50, "trancado", 0, 0, 10),

@@ -106,24 +106,24 @@ class Satan(discord.Client):
             if guild is None:
                 return
             try:
-                submundo = await self._garantir_categoria(guild, SUBMUNDO)
-                await self.garantir_confessionario(guild, submundo)
+                await self.garantir_confessionario(guild)
                 await self.garantir_calls(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
             # por último e sem derrubar o resto: renomear o servidor não pode travar confessionário/calls
             await self.garantir_nome_servidor(guild)
 
-    async def _garantir_categoria(self, guild, nome):
-        """A categoria de ``nome`` lógico já na fonte pedida (renomeia a que está em texto normal)."""
-        estilizado = estilizar(nome)
+    async def _categoria(self, guild, nome):
+        """Categoria de ``nome`` lógico sem mexer no que o dono trocou.
+
+        Categoria que já existe fica com o nome que está — renomear/mover canal
+        de categoria é decisão do dono. Só cria (já estilizada) quando não há
+        nenhuma categoria com esse nome; quem chama isto decide se pode criar.
+        """
         categorias = [c for c in guild.categories if chave(c.name) == chave(nome)]
-        if not categorias:
-            return await guild.create_category(estilizado)
-        categoria = sorted(categorias, key=lambda c: (c.position, c.id))[0]
-        if categoria.name != estilizado:
-            await categoria.edit(name=estilizado)
-        return categoria
+        if categorias:
+            return min(categorias, key=lambda c: (c.position, c.id))
+        return await guild.create_category(estilizar(nome))
 
     async def garantir_nome_servidor(self, guild):
         """Nome do servidor na fonte pedida; falha aqui não impede o resto (ver arrumar_canais)."""
@@ -148,9 +148,11 @@ class Satan(discord.Client):
             return
         self.canal_sistema_configurado = canal.id
 
-    async def garantir_confessionario(self, guild, submundo):
+    async def garantir_confessionario(self, guild):
         confs = por_chave(guild, CONFESSIONARIO)
         if not confs:
+            # só cria categoria aqui: sem canal nenhum, não há troca do dono pra respeitar
+            submundo = await self._categoria(guild, SUBMUNDO)
             novo = await guild.create_text_channel(NOME_CONFESSIONARIO, category=submundo)
             await self.garantir_canal_sistema(guild, novo)
             await novo.move(beginning=True, category=submundo)
@@ -163,11 +165,10 @@ class Satan(discord.Client):
             for canal in sobras:
                 await canal.delete()
 
-        # nome sempre na fonte pedida: o clone da recriação herda o nome daqui
+        # nome sempre na fonte pedida: o clone da recriação herda o nome daqui.
+        # categoria não: onde o dono deixou, fica (o clone também nasce lá)
         if atual.name != NOME_CONFESSIONARIO:
             await atual.edit(name=NOME_CONFESSIONARIO)
-        if atual.category_id != submundo.id:
-            await atual.edit(category=submundo)
 
         # só a idade manda, e ela vem do canal: reiniciar o bot não adia a recriação.
         # um minuto antes, um aviso só por ciclo, já na fonte pedida
@@ -176,7 +177,7 @@ class Satan(discord.Client):
             novo = await atual.clone()  # mantém nome (já na fonte), tópico, categoria e permissões
             self.avisado_em = None
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
-            await novo.move(beginning=True, category=submundo)
+            await novo.move(beginning=True)  # topo da categoria que ele já está (clone mantém a categoria)
             await atual.delete()
             print("confessionário recriado")
             return
@@ -188,7 +189,7 @@ class Satan(discord.Client):
                 print(f"::warning::não consegui avisar no confessionário: {erro}")
 
         await self.garantir_canal_sistema(guild, atual)
-        vizinhos = [c for c in guild.text_channels if c.category_id == submundo.id]
+        vizinhos = [c for c in guild.text_channels if c.category_id == atual.category_id]
         if vizinhos and vizinhos[0].id != atual.id:
             await atual.move(beginning=True)
 
@@ -210,7 +211,19 @@ class Satan(discord.Client):
         Reaproveita a call antiga de cada posição (renomeia e acerta o limite) em vez de
         criar outra; o que sobrar com nome de call é duplicada de uma posição já ocupada.
         """
-        categoria = await self._garantir_categoria(guild, CATEGORIA_CALLS)
+        # categoria das calls é a que o dono deixou: vale a categoria da primeira
+        # call que já existe (ela pode estar sem categoria); só cria se não existir call nenhuma
+        existente = next(
+            (c for nome, _ in CALLS if (c := self._call_livre(guild, nome, set())) is not None),
+            None,
+        ) or next(
+            (c for antigo in NOMES_ANTIGOS_CALLS if antigo and (c := self._call_livre(guild, antigo, set()))),
+            None,
+        )
+        if existente is not None:
+            categoria = guild.get_channel(existente.category_id) if existente.category_id else None
+        else:
+            categoria = await self._categoria(guild, CATEGORIA_CALLS)
 
         usadas, atuais = set(), []
         for i, (nome, limite) in enumerate(CALLS):
@@ -240,18 +253,18 @@ class Satan(discord.Client):
             if canal.id not in usadas and chave(canal.name) in POSICOES_DAS_CALLS:
                 await canal.delete()
 
-        # categoria errada acerta uma call por vez: no pedido em bloco o Discord só aceita
-        # uma mudança de parent_id (40009), então o bloco abaixo só carrega posições
-        for canal in atuais:
-            if canal.category_id != categoria.id:
-                await canal.edit(category=categoria)
-
-        # ordem num pedido só: mover uma a uma leria o cache ainda não atualizado
-        # da jogada anterior e desfaria a ordem; as outras calls da categoria vão pro fim
-        extras = [c for c in categoria.voice_channels if c.id not in usadas]
-        ordem = [*atuais, *extras]
-        if [c.id for c in categoria.voice_channels] != [c.id for c in ordem] or \
-                any(c.category_id != categoria.id for c in atuais):
+        # ordem na categoria atual das calls, num pedido só: mover uma a uma leria o
+        # cache ainda não atualizado da jogada anterior e desfaria a ordem; as outras
+        # calls dessa categoria vão pro fim. Call em outra categoria fica onde está.
+        da_categoria = [c for c in atuais if c.category_id == (categoria.id if categoria else None)]
+        extras = [c for c in guild.voice_channels
+                  if c.category_id == (categoria.id if categoria else None) and c.id not in usadas]
+        extras.sort(key=lambda c: (c.position, c.id))
+        ordem = [*da_categoria, *extras]
+        atual_ordem = [c.id for c in sorted(
+            (c for c in guild.voice_channels if c.category_id == (categoria.id if categoria else None)),
+            key=lambda c: (c.position, c.id))]
+        if atual_ordem != [c.id for c in ordem]:
             payload = [{"id": c.id, "position": i} for i, c in enumerate(ordem)]
             await self.http.bulk_channel_update(guild.id, payload)
 
