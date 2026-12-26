@@ -76,6 +76,35 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(guild, "1")
         self.assertEqual(info["permissions"], "32")
 
+    def test_dono_individual_sem_dados_sensiveis(self):
+        api = FakeAPI()
+        api.respostas["/applications/@me"] = {"id": "123", "name": "Satan", "bot_public": False,
+            "owner": {"id": "456", "username": "dono", "global_name": "Dono", "discriminator": "0", "email": "privado"},
+            "team": None, "token": "segredo"}
+        resultado = backup.dono_aplicacao(api)
+        self.assertEqual(resultado, {"application": {"id": "123", "name": "Satan", "bot_public": False},
+                                     "owner": {"id": "456", "username": "dono", "global_name": "Dono", "discriminator": "0"},
+                                     "team": None})
+        self.assertEqual(api.chamadas, [("/applications/@me", {})])
+
+    def test_dono_de_equipe_usa_owner_user_id(self):
+        api = FakeAPI()
+        api.respostas["/applications/@me"] = {"id": "123", "name": "Satan", "team": {
+            "id": "789", "name": "Equipe", "owner_user_id": "456", "members": [
+                {"user": {"id": "111", "username": "membro"}},
+                {"user": {"id": "456", "username": "dono", "email": "privado"}}]}}
+        resultado = backup.dono_aplicacao(api)
+        self.assertEqual(resultado["owner"], {"id": "456", "username": "dono"})
+        self.assertEqual(resultado["team"], {"id": "789", "name": "Equipe"})
+
+    def test_dono_fallback_e_id_sem_detalhes(self):
+        api = FakeAPI()
+        api.respostas["/applications/@me"] = backup.ErroAPI(404)
+        api.respostas["/oauth2/applications/@me"] = {"id": "123", "team": {"owner_user_id": "456", "members": []}}
+        resultado = backup.dono_aplicacao(api)
+        self.assertEqual(resultado["owner"], {"id": "456"})
+        self.assertEqual(api.chamadas, [("/applications/@me", {}), ("/oauth2/applications/@me", {})])
+
     def test_diagnostico_informa_total_sem_expor_nomes(self):
         api = FakeAPI()
         api.respostas["/users/@me/guilds"] = [{"id": "2", "name": "outro"}]

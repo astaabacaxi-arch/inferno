@@ -91,6 +91,43 @@ def seguro(valor):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", str(valor))
 
 
+def usuario_publico(usuario):
+    if not isinstance(usuario, dict):
+        return None
+    return {campo: usuario[campo] for campo in ("id", "username", "global_name", "discriminator")
+            if usuario.get(campo) is not None}
+
+
+def dono_aplicacao(api):
+    try:
+        app = api.get("/applications/@me")
+    except ErroAPI as erro:
+        if erro.status not in (404, 405):
+            raise
+        app = api.get("/oauth2/applications/@me")
+    if not isinstance(app, dict):
+        raise RuntimeError("não foi possível consultar a aplicação do bot")
+
+    dono = usuario_publico(app.get("owner"))
+    equipe = app.get("team")
+    equipe_publica = None
+    if isinstance(equipe, dict):
+        dono_id = equipe.get("owner_user_id")
+        if dono_id:
+            membro = next((usuario_publico(m.get("user")) for m in equipe.get("members", []) or []
+                           if isinstance(m, dict) and isinstance(m.get("user"), dict)
+                           and m["user"].get("id") == dono_id), None)
+            if membro:
+                dono = membro
+            elif not dono or dono.get("id") != dono_id:
+                dono = {"id": dono_id}
+        equipe_publica = {campo: equipe[campo] for campo in ("id", "name") if equipe.get(campo) is not None}
+
+    return {"application": {campo: app[campo] for campo in ("id", "name", "bot_public")
+                             if app.get(campo) is not None},
+            "owner": dono, "team": equipe_publica}
+
+
 def selecionar_guild(api, guild_id=None):
     if guild_id:
         return guild_id, {}
@@ -343,12 +380,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--saida", default="backup-inferno.zip")
     parser.add_argument("--guild-id", help="ID do servidor (opcional; por padrão procura Inferno)")
+    parser.add_argument("--dono", action="store_true", help="consultar apenas o dono atual da aplicação")
     opcoes = parser.parse_args()
     token = os.getenv("DISCORD_TOKEN", "").strip()
     if not token:
         sys.exit("::error::secret DISCORD_TOKEN não configurado")
     api = DiscordAPI(token)
     try:
+        if opcoes.dono:
+            dados = dono_aplicacao(api)
+            saida = Path(opcoes.saida)
+            saida.parent.mkdir(parents=True, exist_ok=True)
+            saida.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+            print("::notice::consulta do dono concluída; resultado salvo para cifragem")
+            return
         guild_id, guild_info = selecionar_guild(api, opcoes.guild_id)
         dados = exportar(api, guild_id, opcoes.saida, guild_info)
     except (ErroAPI, RuntimeError) as erro:

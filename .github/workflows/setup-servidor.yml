@@ -27,6 +27,14 @@ on:
         description: salvar também a cópia cifrada na branch atual
         type: boolean
         default: false
+      dono:
+        description: consultar o dono atual da aplicação Discord sem mensagens
+        type: boolean
+        default: false
+      dono_public_cert:
+        description: certificado público DER em base64 para cifrar o diagnóstico do dono
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -52,7 +60,7 @@ jobs:
           APAGAR: ${{ inputs.apagar }}
         run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"
       - name: gerar backup cifrado
-        if: ${{ inputs.backup }}
+        if: ${{ inputs.backup && !inputs.dono }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           BACKUP_PUBLIC_CERT: ${{ inputs.backup_public_cert }}
@@ -68,13 +76,13 @@ jobs:
             -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           rm -f "$RUNNER_TEMP/inferno-backup.zip" "$RUNNER_TEMP/backup-cert.der" "$RUNNER_TEMP/backup-cert.pem"
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.backup }}
+        if: ${{ inputs.backup && !inputs.dono }}
         with:
           name: inferno-backup-encrypted
           path: backups/inferno-backup.enc
           retention-days: 1
       - name: salvar cópia cifrada na branch atual
-        if: ${{ inputs.backup && inputs.backup_commit }}
+        if: ${{ inputs.backup && !inputs.dono && inputs.backup_commit }}
         run: |
           set -euo pipefail
           git add -f backups/inferno-backup.enc
@@ -83,3 +91,19 @@ jobs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m 'chore: encrypted Inferno server backup'
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: consultar dono da aplicação
+        if: ${{ inputs.dono }}
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          DONO_PUBLIC_CERT: ${{ inputs.dono_public_cert }}
+        run: |
+          set -euo pipefail
+          test -n "$DONO_PUBLIC_CERT" || { echo '::error::certificado público do diagnóstico não informado'; exit 1; }
+          python3 scripts/backup_servidor.py --dono --saida "$RUNNER_TEMP/dono-bot.json"
+          printf '%s' "$DONO_PUBLIC_CERT" | base64 --decode > "$RUNNER_TEMP/dono-cert.der"
+          openssl x509 -inform DER -in "$RUNNER_TEMP/dono-cert.der" -out "$RUNNER_TEMP/dono-cert.pem"
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/dono-bot.json" \
+            -out "$RUNNER_TEMP/dono-bot.enc" -recip "$RUNNER_TEMP/dono-cert.pem" \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          printf '::notice::DONO_BOT_CIFRADO=%s\n' "$(base64 -w0 "$RUNNER_TEMP/dono-bot.enc")"
+          rm -f "$RUNNER_TEMP/dono-bot.json" "$RUNNER_TEMP/dono-cert.der" "$RUNNER_TEMP/dono-cert.pem" "$RUNNER_TEMP/dono-bot.enc"
