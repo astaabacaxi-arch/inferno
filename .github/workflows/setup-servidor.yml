@@ -52,7 +52,7 @@ jobs:
         with:
           fetch-depth: 0  # o histórico de palavras/ mostra o que foi posto à mão no Discord
       - name: ajustar canais
-        if: ${{ !inputs.backup }}
+        if: ${{ !inputs.backup && !inputs.dono }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
