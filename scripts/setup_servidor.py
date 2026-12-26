@@ -53,7 +53,8 @@ def api(metodo, rota, corpo=None):
     for _ in range(5):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp)
+                corpo = resp.read()
+                return json.loads(corpo) if corpo else {}  # 204 do PATCH em bloco/DELETE vem vazio
         except urllib.error.HTTPError as erro:
             if erro.code == 429:
                 time.sleep(float(erro.headers.get("Retry-After", 5)))
