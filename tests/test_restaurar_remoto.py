@@ -38,6 +38,17 @@ class RemotoTests(unittest.TestCase):
         self.assertNotIn("token", dados["bot"])
         self.assertEqual(dados["state"]["channels"][0]["name"], "inferno")
 
+    def test_ativa_intent_sem_alterar_outras_flags(self):
+        api = FakeAPI({"/applications/@me": {"flags": 32}})
+        self.assertTrue(remoto.ativar_intents(api))
+        self.assertEqual(api.chamadas[-1], ("PATCH", "/applications/@me", {"flags": 32 | (1 << 19)}))
+
+    def test_nao_reaplica_intent_ativa(self):
+        for flag in (1 << 18, 1 << 19):
+            api = FakeAPI({"/applications/@me": {"flags": flag}})
+            self.assertFalse(remoto.ativar_intents(api))
+            self.assertEqual(api.chamadas, [("GET", "/applications/@me")])
+
     def test_copia_avatar_antigo(self):
         antigo = FakeAPI({"/users/@me": {"id": "1", "avatar": "abc"}})
         novo = FakeAPI()

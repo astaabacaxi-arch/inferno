@@ -50,6 +50,11 @@ def descobrir(api):
     disponiveis = guilds(api)
     alvo = escolher(disponiveis)
     bot = api.get("/users/@me")
+    try:
+        app = api.get("/applications/@me")
+    except ErroAPI:
+        app = {}
+    flags = int(app.get("flags", 0)) if isinstance(app, dict) else 0
     permissoes = int(alvo.get("permissions", "0"))
     base = f"/guilds/{alvo['id']}"
     guild = api.get(base)
@@ -61,6 +66,7 @@ def descobrir(api):
         regras = []
     return {"guild": {k: alvo.get(k) for k in ("id", "name", "permissions")},
             "bot": {k: bot.get(k) for k in ("id", "username", "global_name", "avatar") if isinstance(bot, dict)},
+            "message_content_intent": bool(flags & ((1 << 18) | (1 << 19))),
             "total_guilds": len(disponiveis), "administrator": bool(permissoes & 8),
             "missing": [nome for nome, bit in (("manage_channels", 1 << 4), ("manage_guild", 1 << 5),
                                                 ("manage_roles", 1 << 28)) if not permissoes & 8 and not permissoes & bit],
@@ -69,6 +75,17 @@ def descobrir(api):
                       "channels": [{k: c.get(k) for k in ("id", "name", "type", "parent_id")} for c in canais or []],
                       "roles": [{k: r.get(k) for k in ("id", "name", "managed")} for r in cargos or []],
                       "automod": [{k: r.get(k) for k in ("id", "name", "trigger_type")} for r in regras or []]}}
+
+
+def ativar_intents(api):
+    app = api.get("/applications/@me")
+    if not isinstance(app, dict):
+        raise ValueError("não foi possível consultar a aplicação do bot novo")
+    flags = int(app.get("flags", 0))
+    if flags & ((1 << 18) | (1 << 19)):
+        return False
+    api.patch("/applications/@me", {"flags": flags | (1 << 19)})
+    return True
 
 
 def baixar(url):
@@ -102,6 +119,7 @@ def avatar_antigo(api_antigo, api_novo, baixar_asset=baixar):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descobrir", action="store_true")
+    parser.add_argument("--ativar-intents", action="store_true")
     parser.add_argument("--aplicar", action="store_true")
     parser.add_argument("--saida", help="arquivo temporário para o destino descoberto")
     parser.add_argument("--backup")
@@ -112,6 +130,10 @@ def main():
         sys.exit("::error::secret DISCORD_RESTORE_TOKEN não configurado; não envie token no chat")
     novo = DiscordREST(token)
     try:
+        if opcoes.ativar_intents:
+            mudou = ativar_intents(novo)
+            print("::notice::Message Content Intent " + ("ativado" if mudou else "já estava ativado"))
+            return
         if opcoes.descobrir:
             dados = descobrir(novo)
             antigo_token = os.getenv("DISCORD_TOKEN", "").strip()
@@ -130,7 +152,8 @@ def main():
             print(f"::notice::verificação: {len(estado.get('channels', []))} canais, "
                   f"{len(estado.get('automod', []))} regras AutoMod, "
                   f"ícone {'presente' if estado.get('icon') else 'ausente'}, "
-                  f"avatar {'igual ao antigo' if dados.get('avatar_matches_old') else 'não confirmado'}")
+                  f"avatar {'igual ao antigo' if dados.get('avatar_matches_old') else 'não confirmado'}, "
+                  f"Message Content Intent {'ligado' if dados.get('message_content_intent') else 'desligado'}")
             return
         if not opcoes.aplicar or not opcoes.backup or not opcoes.guild_id:
             raise ValueError("informe --aplicar, --backup e --guild-id")

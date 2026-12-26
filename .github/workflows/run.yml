@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 360
     env:
       DISCORD_TOKEN: ${{ inputs.novo && secrets.DISCORD_RESTORE_TOKEN || secrets.DISCORD_TOKEN }}
+      DISCORD_RESTORE_TOKEN: ${{ secrets.DISCORD_RESTORE_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DB_PATH: ${{ inputs.novo && 'dados-novo.db' || secrets.DB_PATH }}
       BOT_REF: ${{ github.ref_name }}
@@ -35,6 +36,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - uses: actions/checkout@v4
+        if: ${{ inputs.novo }}
+
+      - name: ativar intents do bot novo
+        if: ${{ inputs.novo }}
+        run: python3 scripts/restaurar_remoto.py --ativar-intents
 
       # "exit 0" encerra só a etapa, não o job: por isso o supervisor
       # depende da saída "iniciar".
