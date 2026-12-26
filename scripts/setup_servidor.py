@@ -39,7 +39,7 @@ ESTRUTURA = [
 ]
 
 
-def api(metodo, rota, corpo=None):
+def api(metodo, rota, corpo=None, ignorar_erro=False):
     req = urllib.request.Request(
         API + rota,
         method=metodo,
@@ -59,6 +59,9 @@ def api(metodo, rota, corpo=None):
             if erro.code == 429:
                 time.sleep(float(erro.headers.get("Retry-After", 5)))
                 continue
+            if ignorar_erro:  # ex.: canal que o Discord não deixa apagar; o resto da limpeza continua
+                print(f"::warning::não consegui em {metodo} {rota}: {erro.code}")
+                return None
             dica = {
                 401: "token inválido: confira o secret DISCORD_TOKEN",
                 403: "o bot precisa das permissões Gerenciar Canais e Gerenciar Servidor",
@@ -110,6 +113,7 @@ def main():
     parser.add_argument("--simular", action="store_true",
                         help="só vale com --palavras (prévia do AutoMod); os canais são aplicados na hora")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
+    parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
     opcoes = parser.parse_args()
     simular = opcoes.simular
@@ -125,6 +129,17 @@ def main():
     if opcoes.palavras:
         return atualizar_palavras(guild, simular)
     existentes = api("GET", f"/guilds/{guild}/channels")
+
+    if opcoes.listar:
+        por_id = {c["id"]: c["name"] for c in existentes}
+        rotulo = {TEXTO: "texto", VOZ: "call", CATEGORIA: "categoria"}
+        for canal in sorted(existentes, key=lambda c: (c["type"] != CATEGORIA,
+                                                      por_id.get(c.get("parent_id") or "", ""),
+                                                      c.get("position", 0), c["id"])):
+            pai = por_id.get(canal.get("parent_id") or "", "")
+            avisar(f"{rotulo.get(canal['type'], canal['type'])}: {canal['name']}" + (f" em {pai}" if pai else ""))
+        avisar(f"total: {len(existentes)} canais")
+        return
 
     if simular:
         avisar("--simular ignorado nos canais: aplicado na hora (--simular só vale com --palavras)")
