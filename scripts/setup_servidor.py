@@ -4,7 +4,7 @@ Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 𝟢�
 as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
 Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
-mantendo as palavras que alguém adicionou à mão no Discord; --simular só vale aí, como prévia.
+mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
 submundo com o confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢. Todo nome vai na fonte
 pedida (fonte.estilizar), inclusive o nome do servidor; canal #inferno não existe mais.
@@ -87,7 +87,7 @@ def termos_do_repositorio():
     return {linha[1:] for linha in log.splitlines() if linha[:1] in ("+", "-")}
 
 
-def atualizar_palavras(guild, simular):
+def atualizar_palavras(guild):
     """A primeira regra que o bot criou recebe a primeira lista, e assim por diante. Regra de outra pessoa não muda."""
     eu = api("GET", "/users/@me")["id"]
     regras = [r for r in api("GET", f"/guilds/{guild}/auto-moderation/rules")
@@ -99,15 +99,14 @@ def atualizar_palavras(guild, simular):
         antes = regra["trigger_metadata"] if regra else {}
         a_mao = [t for t in antes.get("keyword_filter", []) if t not in nossos and t not in filtro["keyword_filter"]]
         filtro["keyword_filter"] += a_mao
-        if not simular:
-            corpo = {"name": nome, "trigger_metadata": {**filtro, "allow_list": antes.get("allow_list", [])}}
-            if regra:
-                regra = api("PATCH", f"/guilds/{guild}/auto-moderation/rules/{regra['id']}", corpo)
-            else:
-                regra = api("POST", f"/guilds/{guild}/auto-moderation/rules",
-                            {**corpo, "event_type": 1, "trigger_type": 1, "actions": [{"type": 1}], "enabled": True})
-            if any(set(regra["trigger_metadata"][c]) != set(filtro[c]) for c in filtro):
-                sys.exit(f"ERRO: o Discord não guardou a lista {nome} inteira")
+        corpo = {"name": nome, "trigger_metadata": {**filtro, "allow_list": antes.get("allow_list", [])}}
+        if regra:
+            regra = api("PATCH", f"/guilds/{guild}/auto-moderation/rules/{regra['id']}", corpo)
+        else:
+            regra = api("POST", f"/guilds/{guild}/auto-moderation/rules",
+                        {**corpo, "event_type": 1, "trigger_type": 1, "actions": [{"type": 1}], "enabled": True})
+        if any(set(regra["trigger_metadata"][c]) != set(filtro[c]) for c in filtro):
+            sys.exit(f"ERRO: o Discord não guardou a lista {nome} inteira")
         # o log é público: só a quantidade
         avisar(f"{nome}: {len(antes.get('keyword_filter', []))} -> {len(filtro['keyword_filter'])} termos "
                f"e {len(filtro['regex_patterns'])} regex{'' if not regra or regra['enabled'] else ' (DESLIGADA)'}"
@@ -116,15 +115,12 @@ def atualizar_palavras(guild, simular):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--simular", action="store_true",
-                        help="só vale com --palavras (prévia do AutoMod); os canais são aplicados na hora")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
     parser.add_argument("--limpar", action="store_true",
                         help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
     opcoes = parser.parse_args()
-    simular = opcoes.simular
     if not os.getenv("DISCORD_TOKEN", "").strip():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
@@ -135,7 +131,7 @@ def main():
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
     guild = alvos[0]["id"]
     if opcoes.palavras:
-        return atualizar_palavras(guild, simular)
+        return atualizar_palavras(guild)
     existentes = api("GET", f"/guilds/{guild}/channels")
 
     def texto_dos_canais(canais):
@@ -153,9 +149,6 @@ def main():
     if opcoes.listar:
         avisar(f"canais ({len(existentes)}): {texto_dos_canais(existentes)}")
         return
-
-    if simular:
-        avisar("--simular ignorado nos canais: aplicado na hora (--simular só vale com --palavras)")
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
@@ -213,7 +206,19 @@ def main():
             if (canal["type"] == dados["type"]
                     and chave(canal["name"]) == chave(dados["name"])):
                 # já existe: acerta limite, categoria e tópico na hora, se estiverem errados
-                mudancas = {k: v for k, v in dados.items() if k != "type" and canal.get(k) != v}
+                mudancas = {k: v for k, v in dados.items()
+                            if k not in ("type", "permission_overwrites") and canal.get(k) != v}
+                if dados["type"] == VOZ:
+                    # call sem escrita de texto, mantendo o resto das permissões que ela já tem
+                    atuais = [dict(o) for o in canal.get("permission_overwrites") or []]
+                    alvo = next((o for o in atuais if o["id"] == guild and o["type"] == 0), None)
+                    if alvo is None:
+                        alvo = {"id": guild, "type": 0, "allow": 0, "deny": 0}
+                        atuais.append(alvo)
+                    alvo["deny"] = int(alvo.get("deny", 0)) | (1 << 11)  # SEND_MESSAGES pra @everyone
+                    if {tuple(sorted(o.items())) for o in atuais} != \
+                            {tuple(sorted(o.items())) for o in canal.get("permission_overwrites") or []}:
+                        mudancas["permission_overwrites"] = atuais
                 if mudancas:
                     api("PATCH", f"/channels/{canal['id']}", mudancas)
                     canal.update(mudancas)
@@ -229,7 +234,9 @@ def main():
     for categoria, canais in ESTRUTURA:
         pai = garantir({"name": estilizar(categoria), "type": CATEGORIA})
         for dados in canais:
-            garantir({**dados, "parent_id": pai})
+            extra = {"permission_overwrites": [{"id": guild, "type": 0, "allow": 0, "deny": 1 << 11}]} \
+                if dados["type"] == VOZ else {}  # call nova já nasce sem escrita de texto
+            garantir({**dados, "parent_id": pai, **extra})
 
     # ordem das calls num pedido só: 𝟢𝟢𝟣, 𝟢𝟢𝟤, … 𝟢𝟣𝟢; as outras calls da categoria vão pro fim
     pai_calls = next(c["id"] for c in existentes

@@ -20,9 +20,10 @@ from fonte import (
     POSICOES_DAS_CALLS, SERVIDOR, SUBMUNDO, chave, estilizar,
 )
 
-# recria na hora, no que vier primeiro; sem aviso de 𝟤𝟢 segundos e sem esperar nada
+# recria só pela idade (nada de contar mensagens); um minuto antes avisa no canal, já na fonte pedida
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
-RECRIAR_COM_MENSAGENS = 100
+AVISAR_ANTES = datetime.timedelta(minutes=1)
+AVISO_TEXTO = "O confessionário será recriado em 1 minuto."
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 
 PERMISSOES = discord.Permissions(
@@ -49,12 +50,11 @@ class Satan(discord.Client):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.antiflood = AntiFlood()
-        self.contado_em = None  # confessionário a que o total se refere
-        self.total = 0
+        self.avisado_em = None  # confessionário que já recebeu o aviso de 1 minuto
         self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
         self.automod_feito = False
         self.proxima_tentativa_automod = None
-        self.trava = asyncio.Lock()  # o relógio e a 100ª mensagem não podem recriar juntos
+        self.trava = asyncio.Lock()  # on_ready e o loop não arrumam os canais ao mesmo tempo
         self.trava_automod = asyncio.Lock()
 
     def servidor(self):
@@ -169,19 +169,23 @@ class Satan(discord.Client):
         if atual.category_id != submundo.id:
             await atual.edit(category=submundo)
 
-        # idade e total vêm do próprio canal, então reiniciar o bot não zera a contagem
-        if self.contado_em != atual.id:
-            self.total = len([m async for m in atual.history(limit=RECRIAR_COM_MENSAGENS)])
-            self.contado_em = atual.id
-        velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA
-        if velho or self.total >= RECRIAR_COM_MENSAGENS:
+        # só a idade manda, e ela vem do canal: reiniciar o bot não adia a recriação.
+        # um minuto antes, um aviso só por ciclo, já na fonte pedida
+        idade = discord.utils.utcnow() - atual.created_at
+        if idade >= RECRIAR_A_CADA:
             novo = await atual.clone()  # mantém nome (já na fonte), tópico, categoria e permissões
-            self.contado_em, self.total = novo.id, 0
+            self.avisado_em = None
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
             await novo.move(beginning=True, category=submundo)
             await atual.delete()
             print("confessionário recriado")
             return
+        if idade >= RECRIAR_A_CADA - AVISAR_ANTES and self.avisado_em != atual.id:
+            try:
+                await atual.send(estilizar(AVISO_TEXTO))
+                self.avisado_em = atual.id
+            except discord.HTTPException as erro:
+                print(f"::warning::não consegui avisar no confessionário: {erro}")
 
         await self.garantir_canal_sistema(guild, atual)
         vizinhos = [c for c in guild.text_channels if c.category_id == submundo.id]
@@ -212,9 +216,23 @@ class Satan(discord.Client):
         for i, (nome, limite) in enumerate(CALLS):
             canal = self._call_livre(guild, nome, usadas) or self._call_livre(guild, NOMES_ANTIGOS_CALLS[i], usadas)
             if canal is None:
-                canal = await guild.create_voice_channel(nome, category=categoria, user_limit=limite)
-            elif canal.name != nome or canal.user_limit != limite:
-                await canal.edit(name=nome, user_limit=limite)
+                # call sem escrita de texto: ninguém manda mensagem no chat de voz
+                canal = await guild.create_voice_channel(
+                    nome, category=categoria, user_limit=limite,
+                    overwrites={guild.default_role: discord.PermissionOverwrite(send_messages=False)})
+            else:
+                mudancas = {}
+                if canal.name != nome or canal.user_limit != limite:
+                    mudancas.update(name=nome, user_limit=limite)
+                if canal.permissions_for(guild.default_role).send_messages:
+                    existente = canal.overwrites.get(guild.default_role)
+                    allow, deny = existente.pair() if existente else \
+                        (discord.Permissions.none(), discord.Permissions.none())
+                    perm = discord.PermissionOverwrite.from_pair(
+                        allow, deny | discord.Permissions(send_messages=True))
+                    mudancas["overwrites"] = {**canal.overwrites, guild.default_role: perm}
+                if mudancas:
+                    await canal.edit(**mudancas)
             usadas.add(canal.id)
             atuais.append(canal)
 
@@ -240,11 +258,7 @@ class Satan(discord.Client):
     # ---------- mensagens ----------
 
     async def on_message(self, msg):
-        apagada = await self.filtrar(msg, nova=True)
-        if msg.channel.id == self.contado_em and not apagada:
-            self.total += 1
-            if self.total == RECRIAR_COM_MENSAGENS:  # se falhar, o relógio tenta de novo
-                await self.arrumar_canais()
+        await self.filtrar(msg, nova=True)
 
     async def on_raw_message_edit(self, evento):
         await self.filtrar(evento.message, nova=False)

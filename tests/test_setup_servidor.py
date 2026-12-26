@@ -158,6 +158,9 @@ class SetupServidorTests(unittest.TestCase):
         self.assertEqual({c["name"]: c["user_limit"] for c in vozes}, dict(fonte.CALLS))
         self.assertEqual([c["position"] for c in vozes], list(range(10)))
         self.assertTrue(all(c.get("parent_id") == "12" for c in vozes))
+        for c in vozes:  # ninguém escreve texto nas calls
+            todos = next(o for o in c["permission_overwrites"] if o["id"] == "1" and o["type"] == 0)
+            self.assertTrue(int(todos["deny"]) & (1 << 11), c["name"])
 
     def test_antigas_viram_001_a_010_na_hora(self):
         api = ApiFalsa(antigas())
@@ -179,10 +182,11 @@ class SetupServidorTests(unittest.TestCase):
         self.rodar(api)
         self.assertEqual([c for c in api.chamadas if c[0] != "GET"], [])
 
-    def test_simular_nao_segura_os_canais(self):
+    def test_simular_nao_existe_mais(self):
         api = ApiFalsa(antigas())
-        self.rodar(api, "--simular")
-        self.conferir_calls(api)
+        with self.assertRaises(SystemExit):
+            self.rodar(api, "--simular")
+        self.assertEqual(api.chamadas, [])
 
     def test_do_zero_cria_as_10(self):
         api = ApiFalsa([canal(10, "submundo", 4, 0), canal(12, "abatedouro", 4, 1)])
