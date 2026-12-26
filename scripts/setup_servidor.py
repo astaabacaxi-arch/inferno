@@ -1,13 +1,13 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno", na hora, sem simular.
 
-Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 𝟢𝟢𝟣..𝟢𝟣𝟢 reaproveitam
+Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 001..010 reaproveitam
 as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
 Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-o inferno, o confessionário, o bump e as calls 𝟢𝟢𝟣..𝟢𝟣𝟢, nas categorias onde já estão.
-Letras dos nomes sempre normais (só os dígitos das calls ficam 𝟢𝟣𝟤…); o #inferno fica na primeira
+o inferno, o confessionário, o bump e as calls 001..010, nas categorias onde já estão.
+Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
 O bot.py cuida do painel, do confessionário e das calls.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
@@ -43,7 +43,7 @@ CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
     (BUMP, None),
 ]
-# fonte.CALLS, na ordem: 𝟢𝟢𝟣 aberta pra todo mundo (0), 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢
+# fonte.CALLS, na ordem: 001 aberta pra todo mundo (0), 002 com 2 pessoas, … até a 010 com 10
 RENOMEAR = {chave("sepulcro"): chave(SUBMUNDO)}  # categorias: nome lógico antigo -> nome lógico novo
 ESTRUTURA = [
     (SUBMUNDO, [{"name": n, "type": TEXTO, **({"topic": t} if t else {})} for n, t in CANAIS_TEXTO]),
@@ -183,11 +183,11 @@ def main():
         if canal["type"] == CATEGORIA:
             return RENOMEAR[nome] if nome in RENOMEAR else normalizar(canal["name"])
         if canal["type"] == VOZ:
-            # a call antiga vira a numerada da sua posição (sangria -> 𝟢𝟢𝟤, matadouro -> 𝟢𝟢𝟫…)
+            # a call antiga vira a numerada da sua posição (sangria -> 002, matadouro -> 009…)
             if nome in CALLS_ANTIGAS:
                 return CALLS_ANTIGAS[nome]
-            numeros = [n for n, _ in CALLS if chave(n) == nome]
-            return numeros[0] if numeros else normalizar(canal["name"]).lower()
+            achadas = [n for n, _ in CALLS if chave(n) == nome]
+            return achadas[0] if achadas else normalizar(canal["name"]).lower()
         if nome == chave(PAINEL):
             return PAINEL
         if nome == chave(CONFESSIONARIO):
@@ -208,7 +208,7 @@ def main():
     eu = api("GET", "/users/@me")["id"]  # pro overwrite do bot no #inferno (criar e corrigir)
 
     def garantir(dados):
-        # casa pelo nome lógico: encontra o canal em texto normal ou já na fonte pedida
+        # casa pelo nome lógico: encontra o canal em texto normal ou ainda estilizado
         for canal in existentes:
             if (canal["type"] == dados["type"]
                     and chave(canal["name"]) == chave(dados["name"])):
@@ -315,7 +315,7 @@ def main():
         for canal, p in zip([*textos_grupo, *extras_textos], payload_textos):
             canal.update(position=p["position"])
 
-    # ordem das calls num pedido só: 𝟢𝟢𝟣, 𝟢𝟢𝟤, … 𝟢𝟣𝟢; as outras calls da categoria vão pro fim
+    # ordem das calls num pedido só: 001, 002, … 010; as outras calls da categoria vão pro fim
     pai_calls = pais[CATEGORIA_CALLS]
     chamadas = [next(c for c in existentes if c["type"] == VOZ and chave(c["name"]) == chave(nome))
                 for nome, _ in CALLS]
@@ -333,7 +333,7 @@ def main():
     if not opcoes.limpar:
         return
 
-    # --limpar: ficam inferno, confessionário, bump e as calls 𝟢𝟢𝟣..𝟢𝟣𝟢; categoria trocada
+    # --limpar: ficam inferno, confessionário, bump e as calls 001..010; categoria trocada
     # pelo dono não volta (menos o #inferno, que fica na primeira); o resto sai um por um
     def primeiro(tipo, nome):
         achados = [c for c in existentes if c["type"] == tipo and chave(c["name"]) == chave(nome)]

@@ -198,6 +198,7 @@ class SetupServidorTests(unittest.TestCase):
         canais += [
             canal(60, "𝖻𝗎𝗆𝗉", 0, 1, 10),
             canal(61, "𝗂𝗇𝖿𝖾𝗋𝗇𝗈", 0, 2, 10),
+            canal(62, "𝟢𝟢𝟣", 2, 0, 12, user_limit=0),  # call com dígito estilizado
         ]
         api = ApiFalsa(canais)
         api.nome_servidor = "𝗂𝗇𝖿𝖾𝗋𝗇𝗈"
@@ -208,7 +209,8 @@ class SetupServidorTests(unittest.TestCase):
         self.assertEqual(por_id["11"]["name"], "confessionário")
         self.assertEqual(por_id["60"]["name"], "bump")
         self.assertEqual(por_id["61"]["name"], "inferno")
-        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})  # dígitos continuam
+        self.assertEqual(por_id["62"]["name"], "001")  # número volta pro normal, sem duplicar a call
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})  # números normais, dígitos estilizados fora
         self.assertTrue(all(c["parent_id"] == "12" for c in api.vozes()))
 
     def test_limpar_respeita_categoria_trocada_pelo_dono(self):
@@ -251,10 +253,10 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiFalsa(antigas())
         self.rodar(api)
         self.conferir_calls(api)
-        # reaproveitou: a sangria (id 20) virou a 𝟢𝟢𝟤, a matadouro (id 26) a 𝟢𝟢𝟫
+        # reaproveitou: a sangria (id 20) virou a 002, a matadouro (id 26) a 009
         por_id = {c["id"]: c for c in api.canais}
-        self.assertEqual(por_id["20"]["name"], "𝟢𝟢𝟤")
-        self.assertEqual(por_id["26"]["name"], "𝟢𝟢𝟫")
+        self.assertEqual(por_id["20"]["name"], "002")
+        self.assertEqual(por_id["26"]["name"], "009")
         self.assertEqual(por_id["10"]["name"], "submundo")  # RENOMEAR histórica, em letras normais
         self.assertEqual(por_id["11"]["name"], fonte.NOME_CONFESSIONARIO)
         self.assertEqual(api.nome_servidor, "inferno")

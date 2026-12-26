@@ -1,7 +1,7 @@
 """Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
 
-Letras dos nomes sempre normais (fonte.py só mantém os dígitos 𝟢𝟣𝟤… das
-calls e reconhece nome antigo estilizado). O #inferno fica na primeira
+Letras e números dos nomes sempre normais (fonte.py só reconhece nome
+antigo estilizado pra achar o canal). O #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros: eles leem o painel e
 só o bot escreve nele."""
 
@@ -94,7 +94,7 @@ class Satan(discord.Client):
         self.trava_automod = asyncio.Lock()
 
     def servidor(self):
-        # chave() reconhece o nome do servidor em texto normal ou já na fonte pedida
+        # chave() reconhece o nome do servidor em texto normal ou ainda estilizado
         alvos = [g for g in self.guilds if chave(SERVIDOR) in chave(g.name)]
         return alvos[0] if len(alvos) == 1 and not alvos[0].unavailable else None
 
@@ -324,7 +324,7 @@ class Satan(discord.Client):
         )
 
     async def garantir_calls(self, guild):
-        """𝟢𝟢𝟣 aberta pra todo mundo, 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢, nessa ordem.
+        """001 aberta pra todo mundo, 002 com 2 pessoas, … até a 010 com 10, nessa ordem.
 
         Reaproveita a call antiga de cada posição (renomeia e acerta o limite) em vez de
         criar outra; o que sobrar com nome de call é duplicada de uma posição já ocupada.
