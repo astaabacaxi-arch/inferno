@@ -1,5 +1,4 @@
 """Roda o bot com objetos reais do discord.py sobre uma API falsa em memória."""
-import asyncio
 import datetime
 import re
 import unittest
@@ -65,10 +64,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         http.delete_channel = AsyncMock(side_effect=self._apagar)
         http.bulk_channel_update = AsyncMock(side_effect=self._mover)
         http.edit_channel = AsyncMock(side_effect=self._editar_canal)
-        http.logs_from = AsyncMock(side_effect=self._historico)
         http.send_message = AsyncMock(side_effect=self._enviar)
         http.edit_guild = AsyncMock(side_effect=self._editar_servidor)
-        self.antigas = 0
 
     async def _criar(self, guild_id, tipo, *, reason=None, **o):
         self.chamadas.append(("criar", o["name"]))
@@ -87,10 +84,18 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
                 setattr(canal, campo, valor)
             elif campo == "parent_id":  # o edit(category=...) do discord.py vira isto
                 canal.category_id = valor
+            elif campo == "permission_overwrites":
+                pass  # aplicado abaixo, deixando o discord.py montar a lista interna do canal
         tipo = 4 if isinstance(canal, discord.CategoryChannel) else \
             2 if isinstance(canal, discord.VoiceChannel) else 0
         extra = {"bitrate": 64000, "user_limit": canal.user_limit} if tipo == 2 else {}
-        return dados_canal(canal.id, canal.name, canal.position, tipo, canal.category_id, **extra)
+        if "permission_overwrites" in o:
+            extra["permission_overwrites"] = o["permission_overwrites"]
+        dados = dados_canal(canal.id, canal.name, canal.position, tipo, canal.category_id, **extra)
+        if "permission_overwrites" in o:  # _overwrites é lista interna (everyone primeiro); quem monta é o canal
+            classe = {0: discord.TextChannel, 2: discord.VoiceChannel, 4: discord.CategoryChannel}[tipo]
+            canal._overwrites = classe(state=canal._state, guild=self.guild, data=dados)._overwrites
+        return dados
 
     async def _apagar(self, id, *, reason=None):
         self.chamadas.append(("apagar", self.guild.get_channel(id).name))
@@ -124,9 +129,6 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
                 "timestamp": "2026-12-23T17:00:00+00:00", "edited_timestamp": None, "tts": False, "pinned": False,
                 "mention_everyone": False, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [],
                 "components": []}
-
-    async def _historico(self, canal_id, limit, **_):
-        return [self._mensagem(canal_id, 1000 + i) for i in range(min(limit, self.antigas))]
 
     def ordem(self):
         return [c.name for c in self.guild.text_channels if c.category_id == CAT]
@@ -223,18 +225,6 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.chamadas, [("sistema", novo), ("apagar", "confessionário"), ("mover",)])
         self.satan.http.edit_guild.assert_awaited_once()
 
-    async def test_recriacao_por_mensagens_tambem_atualiza_o_canal_de_sistema(self):
-        antigo = snow(NOVO)
-        self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1), sistema=antigo)
-        self.permitir_sistema()
-        await self.tick()
-        await self.falar(100)
-        novo = self.confessionario()
-        self.assertNotEqual(novo.id, antigo)
-        self.assertEqual(self.guild.system_channel, novo)
-        self.satan.http.edit_guild.assert_awaited_once()
-        self.assertEqual(self.satan.http.edit_guild.await_args.kwargs["system_channel_id"], novo.id)
-
     async def test_falha_ao_definir_canal_de_sistema_nao_impede_recriacao_e_tenta_de_novo(self):
         antigo = snow(VELHO)
         self.montar(dados_canal(10, "inferno", 0), dados_canal(antigo, "confessionário", 1), sistema=antigo)
@@ -266,16 +256,25 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.satan.http.edit_guild.assert_not_awaited()
 
-    async def test_recria_na_hora_sem_aviso_nem_espera(self):
+    async def test_avisa_um_minuto_antes_na_fonte_e_recria_as_1h(self):
+        self.montar(dados_canal(10, "inferno", 0),
+                    dados_canal(snow(AGORA - datetime.timedelta(minutes=57)), "confessionário", 1))
+        await self.tick()  # faltam mais de 1 minuto: nada de aviso nem recriação
+        self.satan.http.send_message.assert_not_awaited()
+        self.assertNotIn(("criar", fonte.NOME_CONFESSIONARIO), self.chamadas)
+
         self.montar(dados_canal(10, "inferno", 0),
                     dados_canal(snow(AGORA - datetime.timedelta(minutes=59, seconds=30)), "confessionário", 1))
-        await self.tick()  # faltam 30 segundos: ainda não recria (só sobe pro topo da categoria)
+        await self.tick()
+        await self.tick()  # o aviso sai uma vez só, mesmo com o relógio andando
+        self.assertEqual(self.satan.http.send_message.await_count, 1)
+        self.assertEqual(self.enviado["content"], fonte.estilizar("O confessionário será recriado em 1 minuto."))
         self.assertNotIn(("criar", fonte.NOME_CONFESSIONARIO), self.chamadas)
 
         self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1))
         await self.tick()
         self.assertEqual(self.chamadas, TROCA)
-        self.satan.http.send_message.assert_not_awaited()  # nada de avisar 𝟤𝟢 segundos antes
+        self.satan.http.send_message.assert_not_awaited()  # aos 60 minutos recria direto, sem novo aviso
 
     async def test_se_a_troca_falhar_tenta_de_novo_no_proximo_tick(self):
         self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1))
@@ -306,6 +305,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.name for c in vozes], [n for n, _ in fonte.CALLS])
         self.assertEqual([c.user_limit for c in vozes], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         self.assertTrue(all(c.category_id == categoria.id for c in vozes))
+        # e nenhuma call aceita mensagem de texto
+        self.assertTrue(all(not c.permissions_for(self.guild.default_role).send_messages for c in vozes))
         self.chamadas.clear()
         await self.tick()
         self.assertEqual(self.chamadas, [])  # depois de arrumar, não mexe mais
@@ -318,6 +319,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         categoria, vozes = self.calls_da_categoria()
         self.assertEqual([c.name for c in vozes], [n for n, _ in fonte.CALLS])
         self.assertEqual([c.user_limit for c in vozes], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        self.assertTrue(all(not c.permissions_for(self.guild.default_role).send_messages for c in vozes))
         self.assertIn(("criar", fonte.estilizar("abatedouro")), self.chamadas)
         self.assertIn(("criar", fonte.CALLS[0][0]), self.chamadas)
 
@@ -344,40 +346,6 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     def confessionario(self):
         return next(c for c in self.guild.text_channels if fonte.chave(c.name) == fonte.chave("confessionário"))
-
-    async def falar(self, vezes, texto="oi"):
-        """Cada fala vem de alguém diferente e sem repetir, pra só o contador agir."""
-        canal = self.confessionario().id
-        with patch.object(self.satan.antiflood, "avaliar", return_value=""):
-            await asyncio.gather(*(self.satan.on_message(self.msg(texto, canal=canal)) for _ in range(vezes)))
-
-    async def test_recria_na_centesima_mensagem_uma_vez_so(self):
-        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1))
-        await self.tick()
-        self.chamadas.clear()  # o tick inicial sobe o confessionário pro topo; daqui pra frente é só a contagem
-        await self.falar(50, "https://link.com")  # apagada não conta
-        await self.falar(99)
-        self.assertEqual(self.chamadas, [])
-        await self.falar(8)  # chegam juntas: só a 100ª dispara
-        await self.tick()
-        self.assertEqual(self.chamadas, TROCA)
-        self.assertEqual(self.ordem(), [fonte.NOME_CONFESSIONARIO, "inferno"])
-
-        self.chamadas.clear()  # o canal novo começa do zero
-        await self.falar(99)
-        self.assertEqual(self.chamadas, [])
-        await self.falar(1)
-        self.assertEqual(self.chamadas.count(("criar", fonte.NOME_CONFESSIONARIO)), 1)
-
-    async def test_reiniciar_o_bot_nao_zera_o_total(self):
-        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1))
-        self.antigas = 97
-        await self.tick()
-        self.chamadas.clear()
-        await self.falar(2)
-        self.assertEqual(self.chamadas, [])
-        await self.falar(1)
-        self.assertIn(("criar", fonte.NOME_CONFESSIONARIO), self.chamadas)
 
     async def test_nao_age_em_outro_servidor(self):
         self.montar(dados_canal(snow(VELHO), "confessionário", 0), nome="outro")
