@@ -43,6 +43,10 @@ on:
         description: certificado público DER em base64 para cifrar o destino descoberto
         type: string
         default: ''
+      atualizar:
+        description: atualizar canais de voz, remover inferno e corrigir o ícone no bot novo
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -60,7 +64,7 @@ jobs:
         with:
           fetch-depth: 0  # o histórico de palavras/ mostra o que foi posto à mão no Discord
       - name: ajustar canais
-        if: ${{ !inputs.backup && !inputs.dono && !inputs.restaurar }}
+        if: ${{ !inputs.backup && !inputs.dono && !inputs.restaurar && !inputs.atualizar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
@@ -68,7 +72,7 @@ jobs:
           APAGAR: ${{ inputs.apagar }}
         run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"
       - name: gerar backup cifrado
-        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar && !inputs.atualizar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           BACKUP_PUBLIC_CERT: ${{ inputs.backup_public_cert }}
@@ -84,13 +88,13 @@ jobs:
             -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           rm -f "$RUNNER_TEMP/inferno-backup.zip" "$RUNNER_TEMP/backup-cert.der" "$RUNNER_TEMP/backup-cert.pem"
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar && !inputs.atualizar }}
         with:
           name: inferno-backup-encrypted
           path: backups/inferno-backup.enc
           retention-days: 1
       - name: salvar cópia cifrada na branch atual
-        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar && inputs.backup_commit }}
+        if: ${{ inputs.backup && !inputs.dono && !inputs.restaurar && inputs.backup_commit && !inputs.atualizar }}
         run: |
           set -euo pipefail
           git add -f backups/inferno-backup.enc
@@ -100,7 +104,7 @@ jobs:
             commit -m 'chore: encrypted Inferno server backup'
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: consultar dono da aplicação
-        if: ${{ inputs.dono && !inputs.restaurar }}
+        if: ${{ inputs.dono && !inputs.restaurar && !inputs.atualizar }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DONO_PUBLIC_CERT: ${{ inputs.dono_public_cert }}
@@ -115,8 +119,14 @@ jobs:
             -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           printf '::notice::DONO_BOT_CIFRADO=%s\n' "$(base64 -w0 "$RUNNER_TEMP/dono-bot.enc")"
           rm -f "$RUNNER_TEMP/dono-bot.json" "$RUNNER_TEMP/dono-cert.der" "$RUNNER_TEMP/dono-cert.pem" "$RUNNER_TEMP/dono-bot.enc"
+      - name: atualizar servidor com bot novo
+        if: ${{ inputs.atualizar }}
+        env:
+          DISCORD_RESTORE_TOKEN: ${{ secrets.DISCORD_RESTORE_TOKEN }}
+          APLICAR: ${{ inputs.simular && '' || '--aplicar' }}
+        run: python3 scripts/atualizar_servidor.py $APLICAR
       - name: restaurar servidor com bot novo
-        if: ${{ inputs.restaurar }}
+        if: ${{ inputs.restaurar && !inputs.atualizar }}
         env:
           DISCORD_RESTORE_TOKEN: ${{ secrets.DISCORD_RESTORE_TOKEN }}
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}

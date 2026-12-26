@@ -18,8 +18,6 @@ try:
 except ImportError:
     from setup_servidor import ESTRUTURA
 
-DENY_PAINEL = (1 << 6) | (1 << 11) | (1 << 35) | (1 << 36) | (1 << 38)
-
 
 def modelo(extras=None):
     extras = extras or {}
@@ -36,22 +34,27 @@ def modelo(extras=None):
     categorias = {}
     for pos, (nome, _) in enumerate(ESTRUTURA):
         categorias[nome] = canal(nome, 4, position=pos)
-    submundo = categorias.get("submundo", {})
-    canal("inferno", 0, position=0, parent_id=submundo.get("id"), permission_overwrites=[
-        {"id": "0", "type": 0, "allow": "0", "deny": str(DENY_PAINEL)}])
     confessionario = None
     for categoria, itens in ESTRUTURA:
         for pos, item in enumerate(itens):
             if item["name"] == "confessionário":
-                confessionario = canal(item["name"], item["type"], position=1,
+                confessionario = canal(item["name"], item["type"], position=0,
                                       parent_id=categorias[categoria]["id"], topic=item.get("topic"))
             else:
+                permissoes = {}
+                if item["type"] == 2:
+                    permissoes["permission_overwrites"] = [{"id": "0", "type": 0, "allow": "0", "deny": str(
+                        (1 << 9) | (1 << 11) | (1 << 35) | (1 << 36) | (1 << 38))}]
                 canal(item["name"], item["type"], position=pos, parent_id=categorias[categoria]["id"],
-                      **{k: v for k, v in item.items() if k not in ("name", "type")})
+                      **{k: v for k, v in item.items() if k not in ("name", "type")}, **permissoes)
 
     for item in extras.get("channels", []):
         copia = dict(item)
-        copia.setdefault("id", str(prox))
+        usados = {str(c["id"]) for c in canais}
+        if not copia.get("id") or str(copia["id"]) in usados:
+            while str(prox) in usados:
+                prox += 1
+            copia["id"] = str(prox)
         prox = max(prox, int(copia["id"]) + 1) if str(copia["id"]).isdigit() else prox + 1
         if copia.get("parent_name"):
             copia["parent_id"] = categorias.get(copia.pop("parent_name"), {}).get("id")
@@ -114,7 +117,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--saida", default="backups/modelo-inferno.zip")
     parser.add_argument("--extras", help="JSON opcional com dados confirmados fora do repositório")
-    parser.add_argument("--icone", help="imagem opcional do servidor")
+    parser.add_argument("--icone", default=str(RAIZ / "assets" / "icone-servidor.png"), help="imagem do servidor")
     opcoes = parser.parse_args()
     extras = json.loads(Path(opcoes.extras).read_text(encoding="utf-8")) if opcoes.extras else {}
     dados = salvar(modelo(extras), opcoes.saida, opcoes.icone)

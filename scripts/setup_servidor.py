@@ -3,7 +3,7 @@
 Só cria o que falta e deixa todos os nomes em minúsculo e aplica RENOMEAR. Só apaga canal de texto citado pelo nome em --apagar,
 e nesse caso não cria nada. Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
-O bot.py cuida do #inferno e do #confessionário.
+O bot.py cuida do #confessionário.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--palavras] [--apagar nome,nome]
 """
 import argparse
@@ -31,13 +31,16 @@ CANAIS_TEXTO = [
 ]
 # (nome, limite de pessoas; 0 = sem limite)
 CALLS = [
-    ("sangria", 2),
-    ("profanação", 3),
-    ("carnificina", 4),
-    ("sacrifício", 5),
-    ("possessão", 6),
-    ("esfolamento", 7),
-    ("matadouro", 9),
+    ("001", 2),
+    ("002", 3),
+    ("003", 4),
+    ("004", 5),
+    ("005", 6),
+    ("006", 7),
+    ("007", 9),
+    ("008", 0),
+    ("009", 0),
+    ("010", 0),
 ]
 RENOMEAR = {"sepulcro": "submundo"}  # categorias: nome antigo -> nome novo
 ESTRUTURA = [

@@ -1,4 +1,4 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho, filtro de mensagens e AutoMod."""
+"""Bot Satan: confessionário recriado sozinho, filtro de mensagens e AutoMod."""
 import asyncio
 import datetime
 import os
@@ -10,26 +10,17 @@ from discord.ext import tasks
 from antiflood import AntiFlood
 from automod import criar_regras
 from filtro import violacoes
+from fonte import sf_pro
 
 SERVIDOR = "inferno"  # o bot só age no servidor com esse nome
-PAINEL = "inferno"
 CONFESSIONARIO = "confessionário"
+CATEGORIA_CONFESSIONARIO = "submundo"
 # recria no que vier primeiro
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
 AVISO = datetime.timedelta(seconds=20)  # quanto antes o bot avisa no canal
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 CARMIM = 0x821116
-
-TITULO_PAINEL = "## Seja bem-vindo ao inferno."
-TEXTO_PAINEL = """\
-No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.
-
-Não tenha medo de ser banido ou silenciado. Não existem cargos, hierarquias ou privilégios. Todos são iguais."""
-FINAL_PAINEL = """\
-O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras?
-
-É isso que vamos descobrir."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
@@ -38,39 +29,16 @@ PERMISSOES = discord.Permissions(
     send_messages=True,
     manage_messages=True,
     read_message_history=True,
-    # só dá pra negar no #inferno o que o próprio bot tem
     add_reactions=True,
     create_public_threads=True,
     create_private_threads=True,
     send_messages_in_threads=True,
 )
-SO_LEITURA = dict(
-    send_messages=False,
-    add_reactions=False,
-    create_public_threads=False,
-    create_private_threads=False,
-    send_messages_in_threads=False,
-)
-
-
-def painel():
-    view = discord.ui.LayoutView(timeout=None)
-    view.add_item(
-        discord.ui.Container(
-            discord.ui.TextDisplay(TITULO_PAINEL),
-            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(TEXTO_PAINEL),
-            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(FINAL_PAINEL),
-            accent_colour=CARMIM,
-        )
-    )
-    return view
 
 
 def aviso():
     view = discord.ui.LayoutView(timeout=None)
-    texto = f"O confessionário será recriado em {AVISO.seconds} segundos."
+    texto = sf_pro(f"O confessionário será recriado em {AVISO.seconds} segundos.")
     view.add_item(discord.ui.Container(discord.ui.TextDisplay(texto), accent_colour=CARMIM))
     return view
 
@@ -85,7 +53,6 @@ class Satan(discord.Client):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.antiflood = AntiFlood()
-        self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
         self.avisado_em = None  # confessionário que já recebeu o aviso
@@ -141,38 +108,9 @@ class Satan(discord.Client):
             if guild is None:
                 return
             try:
-                inferno = await self.garantir_inferno(guild)
-                await self.garantir_confessionario(guild, inferno)
+                await self.garantir_confessionario(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
-
-    async def garantir_inferno(self, guild):
-        existentes = por_nome(guild, PAINEL)
-        if existentes:
-            canal = existentes[0]
-        else:
-            confs = por_nome(guild, CONFESSIONARIO)
-            canal = await guild.create_text_channel(
-                PAINEL,
-                category=confs[0].category if confs else None,
-                overwrites={
-                    guild.default_role: discord.PermissionOverwrite(**SO_LEITURA),
-                    guild.me: discord.PermissionOverwrite(send_messages=True),
-                },
-            )
-        if self.painel_em != canal.id:
-            await self.publicar_painel(canal)
-            self.painel_em = canal.id
-        return canal
-
-    async def publicar_painel(self, canal):
-        if canal.permissions_for(canal.guild.default_role).send_messages:
-            print(f"::warning::#{canal.name} já existia e está aberto: tire Enviar Mensagens do @everyone")
-        async for msg in canal.history(limit=20):
-            if msg.author == self.user:
-                await msg.edit(view=painel())
-                return
-        await canal.send(view=painel())
 
     async def garantir_canal_sistema(self, guild, canal):
         """Define o confessionário como destino das mensagens do Discord, sem mudar as opções."""
@@ -188,12 +126,13 @@ class Satan(discord.Client):
             return
         self.canal_sistema_configurado = canal.id
 
-    async def garantir_confessionario(self, guild, inferno):
+    async def garantir_confessionario(self, guild):
         confs = por_nome(guild, CONFESSIONARIO)
+        categoria = next((c for c in guild.categories if c.name.casefold() == CATEGORIA_CONFESSIONARIO), None)
         if not confs:
-            novo = await guild.create_text_channel(CONFESSIONARIO, category=inferno.category)
+            novo = await guild.create_text_channel(CONFESSIONARIO, category=categoria)
             await self.garantir_canal_sistema(guild, novo)
-            await novo.move(after=inferno, category=inferno.category)
+            await novo.move(beginning=True)
             return
 
         # o mais novo é o que vale; sobra só existe se uma troca anterior parou no meio
@@ -213,17 +152,15 @@ class Satan(discord.Client):
             novo = await atual.clone()  # mantém tópico, categoria e permissões
             self.contado_em, self.total = novo.id, 0
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
-            await novo.move(after=inferno, category=inferno.category)
+            await novo.move(beginning=True)
             await atual.delete()
             print("confessionário recriado")
             return
 
         await self.garantir_canal_sistema(guild, atual)
-        vizinhos = [c for c in guild.text_channels if c.category_id == inferno.category_id]
-        if vizinhos[0] != inferno:
-            await inferno.move(beginning=True)
-        elif vizinhos[1:2] != [atual]:
-            await atual.move(after=inferno, category=inferno.category)
+        vizinhos = [c for c in guild.text_channels if c.category_id == atual.category_id]
+        if vizinhos and vizinhos[0] != atual:
+            await atual.move(beginning=True)
 
     async def avisar(self, canal):
         """Avisa e espera. Se não der para avisar, a troca acontece do mesmo jeito."""

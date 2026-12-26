@@ -12,8 +12,11 @@ class ModeloTests(unittest.TestCase):
     def test_modelo_reconstroi_o_que_esta_no_repositorio(self):
         dados = modelo.modelo()
         nomes = {c["name"] for c in dados["channels"]}
-        self.assertTrue({"submundo", "abatedouro", "inferno", "confessionário", "sangria", "matadouro"}.issubset(nomes))
-        self.assertEqual(len(dados["channels"]), 11)
+        self.assertTrue({"submundo", "abatedouro", "confessionário", "001", "010"}.issubset(nomes))
+        self.assertNotIn("inferno", nomes)
+        self.assertEqual(len(dados["channels"]), 13)
+        self.assertEqual({c["name"] for c in dados["channels"] if c["type"] == 2}, {f"{i:03d}" for i in range(1, 11)})
+        self.assertTrue(all(c["permission_overwrites"][0]["deny"] != "0" for c in dados["channels"] if c["type"] == 2))
         self.assertEqual(len(dados["auto_moderation_rules"]), 9)
         self.assertEqual(dados["guild"]["system_channel_id"], next(c["id"] for c in dados["channels"] if c["name"] == "confessionário"))
         self.assertEqual(dados["roles"], [{"id": "0", "name": "@everyone", "position": 0}])
@@ -29,8 +32,14 @@ class ModeloTests(unittest.TestCase):
             modelo.salvar(dados, saida, icone)
             carregado = restore.carregar_backup(saida)
             with zipfile.ZipFile(saida) as zipf:
-                self.assertEqual(json.loads(zipf.read("backup.json"))["counts"]["channels"], 12)
+                self.assertEqual(json.loads(zipf.read("backup.json"))["counts"]["channels"], 14)
         self.assertEqual(carregado["_assets_bytes"]["guild_icon"]["bytes"], b"icone")
+
+    def test_extras_nao_reutilizam_ids_dos_canais_novos(self):
+        dados = modelo.modelo({"channels": [{"id": "12", "name": "bump", "type": 0}]})
+        ids = [c["id"] for c in dados["channels"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn("bump", {c["name"] for c in dados["channels"]})
 
     def test_modelo_nao_inventa_cargos(self):
         dados = modelo.modelo()
