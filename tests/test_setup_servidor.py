@@ -42,15 +42,21 @@ class ApiFalsa:
         self.chamadas = []
         self.proximo = 100
         self.sem_permissao = set(sem_permissao)
+        self.nome_servidor = "inferno"
+        self.canal_sistema = "11"
 
     def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
         self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
         if rota == "/users/@me/guilds":
-            return [{"id": "1", "name": "inferno", "permissions": "0"}]
+            return [{"id": "1", "name": self.nome_servidor, "permissions": "0"}]
         if rota == "/users/@me":
             return {"id": "99"}
         if metodo == "GET" and rota == "/guilds/1":
-            return {"system_channel_id": "11", "roles": [{"id": "1", "name": "@everyone"}]}
+            return {"system_channel_id": self.canal_sistema, "roles": [{"id": "1", "name": "@everyone"}]}
+        if metodo == "PATCH" and rota == "/guilds/1":
+            self.nome_servidor = corpo.get("name", self.nome_servidor)
+            self.canal_sistema = corpo.get("system_channel_id", self.canal_sistema)
+            return {}
         if metodo == "DELETE" and rota.startswith("/channels/"):
             alvo = rota.rsplit("/", 1)[1]
             if alvo in self.sem_permissao:
@@ -118,7 +124,7 @@ class SetupServidorTests(unittest.TestCase):
 
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [
-            canal(15, "inferno", 0, 3, 12),            # texto pedido, na categoria errada
+            canal(15, "inferno", 0, 3, 12),            # canal que não existe mais: sai
             canal(50, "anúncios", 0, 4, 10),            # extra
             canal(51, "salaavulsa", 2, 0, 12, user_limit=0),  # call extra
             canal(13, "conclave", 4, 2),                # categoria extra
@@ -128,19 +134,18 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiFalsa(canais)
         self.rodar(api, "--limpar")
         nomes = sorted(c["name"] for c in api.canais)
-        self.assertEqual(nomes, sorted(["submundo", "abatedouro", "inferno", "confessionário"]
+        self.assertEqual(nomes, sorted([fonte.estilizar("submundo"), fonte.estilizar("abatedouro"),
+                                        fonte.NOME_CONFESSIONARIO]
                                        + [n for n, _ in fonte.CALLS]))
-        por_id = {c["id"]: c for c in api.canais}
-        self.assertEqual(por_id["15"]["parent_id"], "10")  # #inferno adotado pela submundo
         self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
 
-    def test_limpar_cria_inferno_quando_falta_e_tolera_canal_irremovivel(self):
-        api = ApiFalsa(antigas() + [canal(50, "trancado", 0, 0, 10)], sem_permissao={"50"})
+    def test_limpar_tolera_canal_irremovivel_e_run_normal_apaga_inferno(self):
+        api = ApiFalsa(antigas() + [canal(50, "trancado", 0, 0, 10),
+                                    canal(60, "inferno", 0, 1, 10)], sem_permissao={"50"})
         self.rodar(api, "--limpar")
-        por_nome = {c["name"]: c for c in api.canais}
-        self.assertIn("inferno", por_nome)  # criado no modelo do bot
-        self.assertEqual(len(por_nome["inferno"]["permission_overwrites"]), 2)
-        self.assertIn("trancado", por_nome)  # o Discord recusou, o resto foi limpo mesmo assim
+        nomes = {c["name"] for c in api.canais}
+        self.assertNotIn("inferno", nomes)  # apagado já no fluxo normal, antes da limpeza
+        self.assertIn("trancado", nomes)  # o Discord recusou, o resto foi limpo mesmo assim
 
     def rodar(self, api, *args):
         with patch.object(setup, "api", api), patch.dict(os.environ, {"DISCORD_TOKEN": "x"}), \
@@ -162,7 +167,9 @@ class SetupServidorTests(unittest.TestCase):
         por_id = {c["id"]: c for c in api.canais}
         self.assertEqual(por_id["20"]["name"], "𝟢𝟢𝟤")
         self.assertEqual(por_id["26"]["name"], "𝟢𝟢𝟫")
-        self.assertEqual(por_id["10"]["name"], "submundo")  # RENOMEAR continua valendo
+        self.assertEqual(por_id["10"]["name"], fonte.estilizar("submundo"))  # RENOMEAR + fonte pedida
+        self.assertEqual(por_id["11"]["name"], fonte.NOME_CONFESSIONARIO)
+        self.assertEqual(api.nome_servidor, fonte.NOME_SERVIDOR)
         self.assertTrue(any(m == "PATCH" and r == "/guilds/1/channels" for m, r, _ in api.chamadas))
 
     def test_rodar_de_novo_nao_mexe_em_nada(self):

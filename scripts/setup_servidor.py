@@ -6,8 +6,9 @@ Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria na
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord; --simular só vale aí, como prévia.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-submundo com #inferno/#confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢.
-O bot.py cuida do #inferno, do #confessionário e das calls.
+submundo com o confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢. Todo nome vai na fonte
+pedida (fonte.estilizar), inclusive o nome do servidor; canal #inferno não existe mais.
+O bot.py cuida do confessionário e das calls.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
@@ -23,16 +24,13 @@ from pathlib import Path
 PASTA = Path(__file__).parent.parent
 sys.path.insert(0, str(PASTA))
 from automod import listas
-from fonte import CALLS, CALLS_ANTIGAS
+from fonte import CALLS, CALLS_ANTIGAS, CONFESSIONARIO, CATEGORIA_CALLS, SUBMUNDO, chave, estilizar
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
-PAINEL = "inferno"
-CONFESSIONARIO = "confessionário"
-# o que o --limpar mantém, além das calls de fonte.CALLS: submundo com esses textos, abatedouro com as calls
-TEXTOS_PERMITIDOS = [PAINEL, CONFESSIONARIO]
-# SO_LEITURA do bot.py (send_messages, add_reactions, threads) nos bits do Discord
-NAO_ESCREVE = (1 << 11) | (1 << 6) | (1 << 34) | (1 << 35) | (1 << 38)
+PAINEL = "inferno"  # canal #inferno não existe mais: toda run normal apaga se ele aparecer
+# o que o --limpar mantém, além das calls de fonte.CALLS: submundo com este texto, abatedouro com as calls
+TEXTOS_PERMITIDOS = [CONFESSIONARIO]
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
 
 # (nome, descrição)
@@ -40,10 +38,10 @@ CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
 ]
 # fonte.CALLS, na ordem: 𝟢𝟢𝟣 aberta pra todo mundo (0), 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢
-RENOMEAR = {"sepulcro": "submundo"}  # categorias: nome antigo -> nome novo
+RENOMEAR = {chave("sepulcro"): chave(SUBMUNDO)}  # categorias: nome lógico antigo -> nome lógico novo
 ESTRUTURA = [
-    ("submundo", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
-    ("abatedouro", [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
+    (SUBMUNDO, [{"name": estilizar(n), "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
+    (CATEGORIA_CALLS, [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
 ]
 
 
@@ -131,7 +129,7 @@ def main():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
     guilds = api("GET", "/users/@me/guilds")
-    alvos = [g for g in guilds if SERVIDOR in g["name"].casefold()]
+    alvos = [g for g in guilds if chave(SERVIDOR) in chave(g["name"])]
     if len(alvos) != 1:
         nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
         sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
@@ -174,12 +172,31 @@ def main():
         avisar(f"com esses nomes ainda existe: {', '.join(restam) or 'nada'}")
         return
 
+    # #inferno não existe mais (nem painel): apaga se aparecer, renomeia o servidor pra fonte pedida
+    for canal in [c for c in existentes if c["type"] == TEXTO and chave(c["name"]) == chave(PAINEL)]:
+        if api("DELETE", f"/channels/{canal['id']}", ignorar_erro=True) is None:
+            avisar(f"não apagou: {canal['name']}")
+        else:
+            existentes.remove(canal)
+            avisar(f"apagado: {canal['name']}")
+    if alvos[0]["name"] != estilizar(SERVIDOR):
+        api("PATCH", f"/guilds/{guild}", {"name": estilizar(SERVIDOR)})
+        avisar(f"servidor renomeado: {estilizar(SERVIDOR)}")
+
     def nome_novo(canal):
-        nome = canal["name"].lower()
+        # todo nome volta pra fonte pedida, esteja em texto normal ou em outra família
+        nome = chave(canal["name"])
         if canal["type"] == CATEGORIA:
-            return RENOMEAR.get(nome, nome)
-        # a call antiga vira a numerada da sua posição (sangria -> 𝟢𝟢𝟤, matadouro -> 𝟢𝟢𝟫…)
-        return CALLS_ANTIGAS.get(nome, nome) if canal["type"] == VOZ else nome
+            return estilizar(RENOMEAR.get(nome, nome))
+        if canal["type"] == VOZ:
+            # a call antiga vira a numerada da sua posição (sangria -> 𝟢𝟢𝟤, matadouro -> 𝟢𝟢𝟫…)
+            if nome in CALLS_ANTIGAS:
+                return CALLS_ANTIGAS[nome]
+            numeros = [n for n, _ in CALLS if chave(n) == nome]
+            return numeros[0] if numeros else canal["name"].lower()
+        if nome == chave(CONFESSIONARIO):
+            return estilizar(CONFESSIONARIO)
+        return canal["name"].lower()
 
     renomear = [c for c in existentes if c["name"] != nome_novo(c)]
     for canal in renomear:
@@ -191,10 +208,10 @@ def main():
            + ", ".join(c["name"] if c["name"] in nossos else "outro" for c in renomear))
 
     def garantir(dados):
-        # o Discord grava nomes de canal de texto em minúsculas
+        # casa pelo nome lógico: encontra o canal em texto normal ou já na fonte pedida
         for canal in existentes:
             if (canal["type"] == dados["type"]
-                    and canal["name"].casefold() == dados["name"].casefold()):
+                    and chave(canal["name"]) == chave(dados["name"])):
                 # já existe: acerta limite, categoria e tópico na hora, se estiverem errados
                 mudancas = {k: v for k, v in dados.items() if k != "type" and canal.get(k) != v}
                 if mudancas:
@@ -210,14 +227,14 @@ def main():
         return canal["id"]
 
     for categoria, canais in ESTRUTURA:
-        pai = garantir({"name": categoria, "type": CATEGORIA})
+        pai = garantir({"name": estilizar(categoria), "type": CATEGORIA})
         for dados in canais:
             garantir({**dados, "parent_id": pai})
 
     # ordem das calls num pedido só: 𝟢𝟢𝟣, 𝟢𝟢𝟤, … 𝟢𝟣𝟢; as outras calls da categoria vão pro fim
     pai_calls = next(c["id"] for c in existentes
-                     if c["type"] == CATEGORIA and c["name"].casefold() == "abatedouro")
-    chamadas = [next(c for c in existentes if c["type"] == VOZ and c["name"].casefold() == nome.casefold())
+                     if c["type"] == CATEGORIA and chave(c["name"]) == chave(CATEGORIA_CALLS))
+    chamadas = [next(c for c in existentes if c["type"] == VOZ and chave(c["name"]) == chave(nome))
                 for nome, _ in CALLS]
     ids_chamadas = {c["id"] for c in chamadas}
     extras = [c for c in existentes if c["type"] == VOZ and c.get("parent_id") == pai_calls
@@ -233,36 +250,21 @@ def main():
     if not opcoes.limpar:
         return
 
-    # --limpar: fica só submundo com #inferno/#confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢;
+    # --limpar: fica só submundo com o confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢;
     # o resto (categoria duplicada, canal de restauração, call avulsa) sai, um por um
     def primeiro(tipo, nome):
-        achados = [c for c in existentes if c["type"] == tipo and c["name"].casefold() == nome.casefold()]
+        achados = [c for c in existentes if c["type"] == tipo and chave(c["name"]) == chave(nome)]
         return sorted(achados, key=lambda c: (c.get("position", 0), c["id"]))[0] if achados else None
 
-    subprocesso = next(c for c in existentes if c["type"] == CATEGORIA and c["name"].casefold() == "submundo")
+    subprocesso = primeiro(CATEGORIA, SUBMUNDO)
     manter = {subprocesso["id"], pai_calls, *ids_chamadas}
     for nome in TEXTOS_PERMITIDOS:
         canal = primeiro(TEXTO, nome)
         if canal is not None:
             manter.add(canal["id"])
-            if canal.get("parent_id") != subprocesso["id"]:  # #inferno solto vai pra submundo
+            if canal.get("parent_id") != subprocesso["id"]:
                 api("PATCH", f"/channels/{canal['id']}", {"parent_id": subprocesso["id"]})
                 canal["parent_id"] = subprocesso["id"]
-
-    if primeiro(TEXTO, PAINEL) is None:  # sem #inferno, cria no modelo do bot (só o bot escreve)
-        servidor = api("GET", f"/guilds/{guild}")
-        todos = next(r for r in servidor["roles"] if r["name"] == "@everyone")["id"]
-        eu = api("GET", "/users/@me")["id"]
-        canal = api("POST", f"/guilds/{guild}/channels", {
-            "name": PAINEL, "type": TEXTO, "parent_id": subprocesso["id"],
-            "permission_overwrites": [
-                {"id": todos, "type": 0, "allow": 0, "deny": NAO_ESCREVE},
-                {"id": eu, "type": 1, "allow": 1 << 11, "deny": 0},
-            ],
-        })
-        existentes.append(canal)
-        manter.add(canal["id"])
-        avisar(f"criado: {canal['name']}")
 
     confessionario = primeiro(TEXTO, CONFESSIONARIO)
     servidor = api("GET", f"/guilds/{guild}")
