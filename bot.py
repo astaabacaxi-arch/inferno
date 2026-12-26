@@ -1,8 +1,9 @@
-"""Bot Satan: confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
+"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
 
-Tudo que o bot nomeia vai na fonte pedida (fonte.py): nome do servidor,
-categorias, confessionário e calls — em texto normal só fica o que existe
-fora do servidor. Não existe canal #inferno nem painel."""
+Letras dos nomes sempre normais (fonte.py só mantém os dígitos 𝟢𝟣𝟤… das
+calls e reconhece nome antigo estilizado). O #inferno fica na primeira
+categoria, no topo dela, só-leitura pros membros: eles leem o painel e
+só o bot escreve nele."""
 
 import asyncio
 import datetime
@@ -16,15 +17,27 @@ from antiflood import AntiFlood
 from automod import criar_regras
 from filtro import violacoes
 from fonte import (
-    CALLS, CATEGORIA_CALLS, CONFESSIONARIO, NOMES_ANTIGOS_CALLS, NOME_CONFESSIONARIO, NOME_SERVIDOR,
-    POSICOES_DAS_CALLS, SERVIDOR, SUBMUNDO, chave, estilizar,
+    CALLS, CATEGORIA_CALLS, CONFESSIONARIO, INFERNO, NOMES_ANTIGOS_CALLS,
+    POSICOES_DAS_CALLS, SERVIDOR, SUBMUNDO, chave,
 )
 
-# recria só pela idade (nada de contar mensagens); um minuto antes avisa no canal, já na fonte pedida
+PAINEL = INFERNO
+# recria só pela idade (nada de contar mensagens); um minuto antes avisa no canal, em letras normais
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 AVISAR_ANTES = datetime.timedelta(minutes=1)
 AVISO_TEXTO = "O confessionário será recriado em 1 minuto."
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
+CARMIM = 0x821116
+
+TITULO_PAINEL = "## Seja bem-vindo ao inferno."
+TEXTO_PAINEL = """\
+No inferno você pode falar sobre absolutamente qualquer coisa, expressar suas opiniões livremente e conversar sobre qualquer assunto.
+
+Não tenha medo de ser banido ou silenciado. Não existem cargos, hierarquias ou privilégios. Todos são iguais."""
+FINAL_PAINEL = """\
+O que acontece quando pessoas com pensamentos, opiniões e personalidades completamente diferentes são reunidas em um mesmo lugar sem regras?
+
+É isso que vamos descobrir."""
 
 PERMISSOES = discord.Permissions(
     view_channel=True,
@@ -38,6 +51,28 @@ PERMISSOES = discord.Permissions(
     create_private_threads=True,
     send_messages_in_threads=True,
 )
+SO_LEITURA = dict(
+    send_messages=False,
+    add_reactions=False,
+    create_public_threads=False,
+    create_private_threads=False,
+    send_messages_in_threads=False,
+)
+
+
+def painel():
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(
+        discord.ui.Container(
+            discord.ui.TextDisplay(TITULO_PAINEL),
+            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
+            discord.ui.TextDisplay(TEXTO_PAINEL),
+            discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
+            discord.ui.TextDisplay(FINAL_PAINEL),
+            accent_colour=CARMIM,
+        )
+    )
+    return view
 
 
 def por_chave(guild, nome):
@@ -50,6 +85,7 @@ class Satan(discord.Client):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.antiflood = AntiFlood()
+        self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.avisado_em = None  # confessionário que já recebeu o aviso de 1 minuto
         self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
         self.automod_feito = False
@@ -106,7 +142,8 @@ class Satan(discord.Client):
             if guild is None:
                 return
             try:
-                await self.garantir_confessionario(guild)
+                inferno = await self.garantir_inferno(guild)
+                await self.garantir_confessionario(guild, inferno)
                 await self.garantir_calls(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
@@ -117,20 +154,20 @@ class Satan(discord.Client):
         """Categoria de ``nome`` lógico sem mexer no que o dono trocou.
 
         Categoria que já existe fica com o nome que está — renomear/mover canal
-        de categoria é decisão do dono. Só cria (já estilizada) quando não há
+        de categoria é decisão do dono. Só cria (em letras normais) quando não há
         nenhuma categoria com esse nome; quem chama isto decide se pode criar.
         """
         categorias = [c for c in guild.categories if chave(c.name) == chave(nome)]
         if categorias:
             return min(categorias, key=lambda c: (c.position, c.id))
-        return await guild.create_category(estilizar(nome))
+        return await guild.create_category(nome)
 
     async def garantir_nome_servidor(self, guild):
-        """Nome do servidor na fonte pedida; falha aqui não impede o resto (ver arrumar_canais)."""
-        if guild.name == NOME_SERVIDOR or not guild.me.guild_permissions.manage_guild:
+        """Nome do servidor em letras normais; falha aqui não impede o resto (ver arrumar_canais)."""
+        if guild.name == SERVIDOR or not guild.me.guild_permissions.manage_guild:
             return
         try:
-            await guild.edit(name=NOME_SERVIDOR)
+            await guild.edit(name=SERVIDOR)
         except discord.HTTPException as erro:
             print(f"::warning::não consegui renomear o servidor: {erro}")
 
@@ -148,14 +185,88 @@ class Satan(discord.Client):
             return
         self.canal_sistema_configurado = canal.id
 
-    async def garantir_confessionario(self, guild):
+    @staticmethod
+    def _overwrite(canal, alvo, **mudancas):
+        existente = canal.overwrites.get(alvo)
+        allow, deny = existente.pair() if existente else \
+            (discord.Permissions.none(), discord.Permissions.none())
+        perm = discord.PermissionOverwrite.from_pair(allow, deny)
+        for nome, valor in mudancas.items():
+            setattr(perm, nome, valor)
+        return perm
+
+    @staticmethod
+    def _overwrite_errado(overwrite, **esperado):
+        return overwrite is None or any(getattr(overwrite, nome, None) != valor
+                                         for nome, valor in esperado.items())
+
+    async def _garantir_somente_leitura(self, canal, mudancas):
+        """Membro só lê o #inferno: sem enviar, reagir ou abrir/Responder em thread; o bot publica."""
+        guild = canal.guild
+        overwrites = dict(canal.overwrites)
+        alterou = False
+        if self._overwrite_errado(overwrites.get(guild.default_role), **SO_LEITURA):
+            overwrites[guild.default_role] = self._overwrite(canal, guild.default_role, **SO_LEITURA)
+            alterou = True
+        if self._overwrite_errado(overwrites.get(guild.me), send_messages=True):
+            overwrites[guild.me] = self._overwrite(canal, guild.me, send_messages=True)
+            alterou = True
+        if alterou:
+            mudancas["overwrites"] = overwrites
+
+    async def _primeira_categoria(self, guild):
+        """A categoria que está primeiro no servidor; só cria submundo se não houver nenhuma."""
+        if guild.categories:
+            return min(guild.categories, key=lambda c: (c.position, c.id))
+        return await self._categoria(guild, SUBMUNDO)
+
+    async def garantir_inferno(self, guild):
+        """#inferno em letras normais, na primeira categoria e no topo dela, só-leitura pros membros."""
+        primeira = await self._primeira_categoria(guild)
+        existentes = por_chave(guild, PAINEL)
+        if existentes:
+            canal = existentes[0]
+            mudancas = {}
+            if canal.name != PAINEL:
+                mudancas["name"] = PAINEL
+            await self._garantir_somente_leitura(canal, mudancas)
+            if mudancas:
+                await canal.edit(**mudancas)
+        else:
+            canal = await guild.create_text_channel(
+                PAINEL,
+                category=primeira,
+                overwrites={
+                    guild.default_role: discord.PermissionOverwrite(**SO_LEITURA),
+                    guild.me: discord.PermissionOverwrite(send_messages=True),
+                },
+            )
+
+        if canal.category_id != primeira.id:
+            await canal.move(beginning=True, category=primeira)
+        else:
+            vizinhos = [c for c in guild.text_channels if c.category_id == primeira.id]
+            if vizinhos and vizinhos[0].id != canal.id:
+                await canal.move(beginning=True)
+
+        if self.painel_em != canal.id:
+            await self.publicar_painel(canal)
+            self.painel_em = canal.id
+        return canal
+
+    async def publicar_painel(self, canal):
+        async for msg in canal.history(limit=20):
+            if msg.author == self.user:
+                await msg.edit(view=painel())
+                return
+        await canal.send(view=painel())
+
+    async def garantir_confessionario(self, guild, inferno):
         confs = por_chave(guild, CONFESSIONARIO)
         if not confs:
-            # só cria categoria aqui: sem canal nenhum, não há troca do dono pra respeitar
-            submundo = await self._categoria(guild, SUBMUNDO)
-            novo = await guild.create_text_channel(NOME_CONFESSIONARIO, category=submundo)
+            novo = await guild.create_text_channel(CONFESSIONARIO, category=inferno.category)
             await self.garantir_canal_sistema(guild, novo)
-            await novo.move(beginning=True, category=submundo)
+            await novo.move(after=inferno, category=inferno.category)
             return
 
         # o mais novo é o que vale; sobra só existe se uma troca anterior parou no meio
@@ -165,32 +276,39 @@ class Satan(discord.Client):
             for canal in sobras:
                 await canal.delete()
 
-        # nome sempre na fonte pedida: o clone da recriação herda o nome daqui.
+        # nome sempre em letras normais: o clone da recriação herda o nome daqui.
         # categoria não: onde o dono deixou, fica (o clone também nasce lá)
-        if atual.name != NOME_CONFESSIONARIO:
-            await atual.edit(name=NOME_CONFESSIONARIO)
+        if atual.name != CONFESSIONARIO:
+            await atual.edit(name=CONFESSIONARIO)
 
         # só a idade manda, e ela vem do canal: reiniciar o bot não adia a recriação.
-        # um minuto antes, um aviso só por ciclo, já na fonte pedida
+        # um minuto antes, um aviso só por ciclo, já em letras normais
         idade = discord.utils.utcnow() - atual.created_at
         if idade >= RECRIAR_A_CADA:
-            novo = await atual.clone()  # mantém nome (já na fonte), tópico, categoria e permissões
+            novo = await atual.clone()  # mantém nome (já normal), tópico, categoria e permissões
             self.avisado_em = None
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
-            await novo.move(beginning=True)  # topo da categoria que ele já está (clone mantém a categoria)
+            if novo.category_id == inferno.category_id:
+                await novo.move(after=inferno)
+            else:
+                await novo.move(beginning=True)  # topo da categoria que ele já está (clone mantém a categoria)
             await atual.delete()
             print("confessionário recriado")
             return
         if idade >= RECRIAR_A_CADA - AVISAR_ANTES and self.avisado_em != atual.id:
             try:
-                await atual.send(estilizar(AVISO_TEXTO))
+                await atual.send(AVISO_TEXTO)
                 self.avisado_em = atual.id
             except discord.HTTPException as erro:
                 print(f"::warning::não consegui avisar no confessionário: {erro}")
 
         await self.garantir_canal_sistema(guild, atual)
         vizinhos = [c for c in guild.text_channels if c.category_id == atual.category_id]
-        if vizinhos and vizinhos[0].id != atual.id:
+        if atual.category_id == inferno.category_id:
+            # #inferno primeiro, confessionário logo depois, na mesma categoria
+            if [c.id for c in vizinhos[:2]] != [inferno.id, atual.id]:
+                await atual.move(after=inferno)
+        elif vizinhos and vizinhos[0].id != atual.id:
             await atual.move(beginning=True)
 
     # ---------- calls ----------
