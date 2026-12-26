@@ -86,6 +86,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         for campo, valor in o.items():
             if campo in ("name", "user_limit"):
                 setattr(canal, campo, valor)
+            elif campo == "parent_id":  # o edit(category=...) do discord.py vira isto
+                canal.category_id = valor
         return dados_canal(canal.id, canal.name, canal.position, 2, canal.category_id,
                            bitrate=64000, user_limit=canal.user_limit)
 
@@ -312,6 +314,17 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.user_limit for c in vozes], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         self.assertIn(("criar", "abatedouro"), self.chamadas)
         self.assertIn(("criar", fonte.CALLS[0][0]), self.chamadas)
+
+    async def test_call_antiga_fora_da_categoria_e_adotada(self):
+        solta = dados_canal(35, "sangria", 0, 2, None, bitrate=64000, user_limit=2)
+        self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1),
+                    solta, calls="nenhuma")
+        for _ in range(3):
+            await self.tick()
+        categoria, vozes = self.calls_da_categoria()
+        self.assertEqual([c.name for c in vozes], [n for n, _ in fonte.CALLS])
+        self.assertTrue(all(c.category_id == categoria.id for c in vozes))
+        self.assertIn(35, {c.id for c in vozes})  # a 𝟢𝟢𝟤 é a antiga sangria, reaproveitada
 
     async def test_call_antiga_duplicada_sai_quando_a_numerada_existe(self):
         duplicada = dados_canal(40, fonte.CALLS[1][0], 0, 2, CAT_CALLS, bitrate=64000, user_limit=2)

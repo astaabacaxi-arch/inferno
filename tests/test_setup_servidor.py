@@ -77,7 +77,7 @@ class SetupServidorTests(unittest.TestCase):
         self.assertEqual([c["name"] for c in vozes], [n for n, _ in fonte.CALLS])
         self.assertEqual({c["name"]: c["user_limit"] for c in vozes}, dict(fonte.CALLS))
         self.assertEqual([c["position"] for c in vozes], list(range(10)))
-        self.assertTrue(all(c["parent_id"] == "12" or c["name"] in dict(fonte.CALLS) for c in vozes))
+        self.assertTrue(all(c.get("parent_id") == "12" for c in vozes))
 
     def test_antigas_viram_001_a_010_na_hora(self):
         api = ApiFalsa(antigas())
