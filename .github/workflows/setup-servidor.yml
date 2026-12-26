@@ -15,9 +15,21 @@ on:
         description: canais de texto a apagar, separados por vírgula (vazio = criar os que faltam)
         type: string
         default: ''
+      backup:
+        description: exportar a estrutura do servidor sem mensagens
+        type: boolean
+        default: false
+      backup_public_cert:
+        description: certificado público DER em base64 para cifrar o backup
+        type: string
+        default: ''
+      backup_commit:
+        description: salvar também a cópia cifrada na branch atual
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: setup-servidor
@@ -26,15 +38,48 @@ concurrency:
 jobs:
   canais:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0  # o histórico de palavras/ mostra o que foi posto à mão no Discord
       - name: ajustar canais
+        if: ${{ !inputs.backup }}
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           SIMULAR: ${{ inputs.simular && '--simular' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
         run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"
+      - name: gerar backup cifrado
+        if: ${{ inputs.backup }}
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          BACKUP_PUBLIC_CERT: ${{ inputs.backup_public_cert }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_PUBLIC_CERT" || { echo '::error::certificado público do backup não informado'; exit 1; }
+          mkdir -p backups
+          python3 scripts/backup_servidor.py --saida "$RUNNER_TEMP/inferno-backup.zip"
+          printf '%s' "$BACKUP_PUBLIC_CERT" | base64 --decode > "$RUNNER_TEMP/backup-cert.der"
+          openssl x509 -inform DER -in "$RUNNER_TEMP/backup-cert.der" -out "$RUNNER_TEMP/backup-cert.pem"
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/inferno-backup.zip" \
+            -out backups/inferno-backup.enc -recip "$RUNNER_TEMP/backup-cert.pem" \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          rm -f "$RUNNER_TEMP/inferno-backup.zip" "$RUNNER_TEMP/backup-cert.der" "$RUNNER_TEMP/backup-cert.pem"
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.backup }}
+        with:
+          name: inferno-backup-encrypted
+          path: backups/inferno-backup.enc
+          retention-days: 1
+      - name: salvar cópia cifrada na branch atual
+        if: ${{ inputs.backup && inputs.backup_commit }}
+        run: |
+          set -euo pipefail
+          git add -f backups/inferno-backup.enc
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'chore: encrypted Inferno server backup'
+          git push origin "HEAD:${GITHUB_REF_NAME}"
