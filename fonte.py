@@ -1,24 +1,17 @@
-"""A fonte dos nomes e a lista das calls, na ordem certa.
+"""Nomes em letras normais, os dígitos das calls e a lista delas na ordem certa.
 
-O Discord não tem ajuste de fonte do servidor na API: quem desenha as letras
-de canal e de mensagem é o aplicativo de cada pessoa, e não existe como o bot
-trocar isso pelo SF Pro do iOS. O que o código controla são os caracteres
-escritos nos nomes; por isso todo nome que o bot ou o setup escreve vai nos
-caracteres Unicode da fonte pedida — letras 𝖺𝗯𝖼… (Mathematical Sans-Serif,
-o mais próximo do SF Pro que o Unicode tem) e dígitos 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫.
-``estilizar`` aplica a fonte, ``normalizar``/``chave`` desfazem (aceitando
-também o nome em texto normal e em outras famílias, pra achar canal antigo).
+``normalizar``/``chave`` continuam reconhecendo nome já estilizado em outra
+família (ex.: ``𝖺𝖻𝗂𝗌𝗆𝗈`` ou ``𝖼𝗈𝗇𝖿𝖾𝗌𝗌𝗂𝗈𝗇𝖺́𝗋𝗂𝗈``) pra achar canal antigo e
+voltar as letras ao normal, sem trocar a palavra que o dono escolheu.
+Só os dígitos das calls ficam na fonte pedida: ``𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫``.
 Este módulo não depende do discord.py, para o scripts/setup_servidor.py
 poder importar sem ele instalado.
 """
 import unicodedata
 
-NUMEROS = "𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫"  # 0 1 2 3 4 5 6 7 8 9 nessa fonte
+NUMEROS = "𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫"  # 0 1 2 3 4 5 6 7 8 9, como pedido nas calls
 _DIGITOS = str.maketrans("0123456789", NUMEROS)
-# Mathematical Sans-Serif: A-Z em U+1D5A0, a-z em U+1D5BA
-_SANS_CAPITAL = 0x1D5A0
-_SANS_MINUSCULA = 0x1D5BA
-# famílias com (capital, minúscula) pra reconhecer nome já estilizado em outra fonte
+# famílias com (capital, minúscula) só pra reconhecer nome já estilizado em outra fonte
 _FAMILIAS = [
     (0x1D400, 0x1D41A),  # bold
     (0x1D434, 0x1D44E),  # italic (h é U+210E, tratado abaixo)
@@ -40,41 +33,19 @@ for _ini in (0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6):  # bold, double-struc
         _REVERSO[chr(_ini + _i)] = str(_i)
 
 SERVIDOR = "inferno"
+INFERNO = "inferno"  # canal #inferno do painel (mesma palavra do servidor)
 SUBMUNDO = "submundo"
 CATEGORIA_CALLS = "abatedouro"
 CONFESSIONARIO = "confessionário"
 
 
 def numeros(texto):
-    """Troca os dígitos de ``texto`` pela fonte 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫."""
+    """Troca os dígitos de ``texto`` pela fonte 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫 (só as calls usam isto)."""
     return texto.translate(_DIGITOS)
 
 
-def estilizar(texto):
-    """Todo nome na fonte pedida: letras Mathematical Sans-Serif, dígitos 𝟢𝟣𝟤….
-
-    Acento (á, ç…) não tem variante nessa família: vira a letra estilizada
-    com o acento combinante em cima (á = 𝖺 + U+0301).
-    """
-    partes = []
-    for letra in texto:
-        base, *acentos = unicodedata.normalize("NFD", letra)
-        if "a" <= base <= "z":
-            partes.append(chr(_SANS_MINUSCULA + ord(base) - ord("a")))
-        elif "A" <= base <= "Z":
-            partes.append(chr(_SANS_CAPITAL + ord(base) - ord("A")))
-        elif base.isdigit():
-            partes.append(NUMEROS[int(base)])
-            continue
-        else:
-            partes.append(letra)
-            continue
-        partes.extend(acentos)
-    return "".join(partes)
-
-
 def normalizar(texto):
-    """Desfaz qualquer família estilizada de volta ao ASCII (𝟢𝟣𝟤… -> 012…, 𝖺->a)."""
+    """Volta letra/dígito estilizado pro normal (𝖺->a, 𝟢->0), compondo o acento (NFC)."""
     return unicodedata.normalize("NFC", "".join(_REVERSO.get(c, c) for c in texto))
 
 
@@ -87,10 +58,11 @@ def chave(texto):
     return "".join(c for c in decomposto if unicodedata.category(c) != "Mn").casefold()
 
 
-NOME_SERVIDOR = estilizar(SERVIDOR)
-NOME_SUBMUNDO = estilizar(SUBMUNDO)
-NOME_ABATEDOURO = estilizar(CATEGORIA_CALLS)
-NOME_CONFESSIONARIO = estilizar(CONFESSIONARIO)
+NOME_SERVIDOR = SERVIDOR
+NOME_INFERNO = INFERNO
+NOME_SUBMUNDO = SUBMUNDO
+NOME_ABATEDOURO = CATEGORIA_CALLS
+NOME_CONFESSIONARIO = CONFESSIONARIO
 
 # (nome, limite de pessoas; 0 = aberta pra todo mundo), na ordem da categoria:
 # a 𝟢𝟢𝟣 é a call que todo mundo pode entrar, a 𝟢𝟢𝟤 aceita 𝟤, e assim até a 𝟢𝟣𝟢 com 𝟣𝟢.
