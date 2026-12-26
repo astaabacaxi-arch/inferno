@@ -3,6 +3,10 @@ name: setup-servidor
 on:
   workflow_dispatch:
     inputs:
+      listar:
+        description: só listar os canais atuais, sem mudar nada
+        type: boolean
+        default: false
       palavras:
         description: só trocar as palavras do AutoMod pelas listas de palavras/
         type: boolean
@@ -30,6 +34,7 @@ jobs:
       - name: ajustar canais
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          LISTAR: ${{ inputs.listar && '--listar' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $PALAVRAS --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $LISTAR $PALAVRAS --apagar="$APAGAR"

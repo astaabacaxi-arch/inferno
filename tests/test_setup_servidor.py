@@ -1,6 +1,8 @@
 """O setup_servidor.py contra uma API falsa em memória: calls numeradas na hora."""
 import copy
 import importlib.util
+import io
+import urllib.error
 import os
 import sys
 import unittest
@@ -87,6 +89,21 @@ class SetupServidorTests(unittest.TestCase):
                     patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
                 self.assertEqual(setup.api("PATCH", "/guilds/1/channels", [{"id": "1", "position": 0}]), esperado)
 
+
+    def test_api_ignora_erro_quando_pedido(self):
+        erro = urllib.error.HTTPError("https://x", 403, "sem permissão", {}, io.BytesIO(b"{}"))
+        with patch.object(setup.urllib.request, "urlopen", side_effect=erro), \
+                patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
+            self.assertIsNone(setup.api("DELETE", "/channels/1", ignorar_erro=True))
+            with self.assertRaises(SystemExit):
+                setup.api("DELETE", "/channels/1")
+
+    def test_listar_nao_mexe_em_nada(self):
+        antes = antigas()
+        api = ApiFalsa(antes)
+        self.rodar(api, "--listar")
+        self.assertEqual(api.canais, antes)
+        self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
 
     def rodar(self, api, *args):
         with patch.object(setup, "api", api), patch.dict(os.environ, {"DISCORD_TOKEN": "x"}), \
