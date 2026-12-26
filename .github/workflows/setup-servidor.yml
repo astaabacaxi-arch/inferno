@@ -3,10 +3,6 @@ name: setup-servidor
 on:
   workflow_dispatch:
     inputs:
-      simular:
-        description: só mostrar o que seria feito
-        type: boolean
-        default: false
       palavras:
         description: só trocar as palavras do AutoMod pelas listas de palavras/
         type: boolean
@@ -34,7 +30,6 @@ jobs:
       - name: ajustar canais
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
-          SIMULAR: ${{ inputs.simular && '--simular' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $SIMULAR $PALAVRAS --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $PALAVRAS --apagar="$APAGAR"

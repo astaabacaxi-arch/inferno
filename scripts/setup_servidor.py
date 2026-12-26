@@ -1,10 +1,12 @@
-"""Cria os canais temáticos do bot Satan no servidor "inferno".
+"""Cria os canais temáticos do bot Satan no servidor "inferno", na hora, sem simular.
 
-Só cria o que falta e deixa todos os nomes em minúsculo e aplica RENOMEAR. Só apaga canal de texto citado pelo nome em --apagar,
-e nesse caso não cria nada. Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
-mantendo as palavras que alguém adicionou à mão no Discord.
-O bot.py cuida do #inferno e do #confessionário.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--simular] [--palavras] [--apagar nome,nome]
+Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 𝟢𝟢𝟣..𝟢𝟣𝟢 reaproveitam
+as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
+Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria nada.
+Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
+mantendo as palavras que alguém adicionou à mão no Discord; --simular só vale aí, como prévia.
+O bot.py cuida do #inferno, do #confessionário e das calls.
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -19,26 +21,17 @@ from pathlib import Path
 PASTA = Path(__file__).parent.parent
 sys.path.insert(0, str(PASTA))
 from automod import listas
+from fonte import CALLS, CALLS_ANTIGAS
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
-PERMISSOES_BOT = 377957198960  # PERMISSOES do bot.py
 
 # (nome, descrição)
 CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
 ]
-# (nome, limite de pessoas; 0 = sem limite)
-CALLS = [
-    ("sangria", 2),
-    ("profanação", 3),
-    ("carnificina", 4),
-    ("sacrifício", 5),
-    ("possessão", 6),
-    ("esfolamento", 7),
-    ("matadouro", 9),
-]
+# fonte.CALLS, na ordem: 𝟢𝟢𝟣 aberta pra todo mundo (0), 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢
 RENOMEAR = {"sepulcro": "submundo"}  # categorias: nome antigo -> nome novo
 ESTRUTURA = [
     ("submundo", [{"name": n, "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
@@ -113,7 +106,8 @@ def atualizar_palavras(guild, simular):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--simular", action="store_true")
+    parser.add_argument("--simular", action="store_true",
+                        help="só vale com --palavras (prévia do AutoMod); os canais são aplicados na hora")
     parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
     opcoes = parser.parse_args()
@@ -132,22 +126,15 @@ def main():
     existentes = api("GET", f"/guilds/{guild}/channels")
 
     if simular:
-        permissoes = int(alvos[0]["permissions"])
-        app = api("GET", "/applications/@me")
-        intent = app["flags"] & (1 << 18 | 1 << 19)
-        convite = f"https://discord.com/oauth2/authorize?client_id={app['id']}&scope=bot&permissions={PERMISSOES_BOT}"
-        avisar(f"Message Content Intent {'ligado' if intent else 'DESLIGADO'}; permissões do bot.py "
-               + ("ok" if permissoes & 8 or permissoes & PERMISSOES_BOT == PERMISSOES_BOT else f"FALTANDO, reconvide: {convite}"))
+        avisar("--simular ignorado nos canais: aplicado na hora (--simular só vale com --palavras)")
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
         alvos = [c for c in existentes if c["type"] == TEXTO and c["name"].casefold() in nomes]
         for canal in alvos:
-            if not simular:
-                api("DELETE", f"/channels/{canal['id']}")
-        rotulo = "apagaria" if simular else "apagado"
+            api("DELETE", f"/channels/{canal['id']}")
         feitos = {c["name"].casefold() for c in alvos}
-        avisar(f"{rotulo}: {', '.join(c['name'] for c in alvos) or 'nada'}")
+        avisar(f"apagado: {', '.join(c['name'] for c in alvos) or 'nada'}")
         if nomes - feitos:
             avisar(f"não encontrado: {', '.join(sorted(nomes - feitos))}")
         # as runs são públicas: só mostra os nomes pedidos, não o servidor inteiro
@@ -158,16 +145,18 @@ def main():
 
     def nome_novo(canal):
         nome = canal["name"].lower()
-        return RENOMEAR.get(nome, nome) if canal["type"] == CATEGORIA else nome
+        if canal["type"] == CATEGORIA:
+            return RENOMEAR.get(nome, nome)
+        # a call antiga vira a numerada da sua posição (sangria -> 𝟢𝟢𝟤, matadouro -> 𝟢𝟢𝟫…)
+        return CALLS_ANTIGAS.get(nome, nome) if canal["type"] == VOZ else nome
 
     renomear = [c for c in existentes if c["name"] != nome_novo(c)]
     for canal in renomear:
         canal["name"] = nome_novo(canal)
-        if not simular:
-            api("PATCH", f"/channels/{canal['id']}", {"name": canal["name"]})
+        api("PATCH", f"/channels/{canal['id']}", {"name": canal["name"]})
     # as runs são públicas: canal que não está neste arquivo só entra na contagem
     nossos = {categoria for categoria, _ in ESTRUTURA} | {c["name"] for _, canais in ESTRUTURA for c in canais}
-    avisar(f"{'mudaria' if simular else 'mudou'} de nome ({len(renomear)}): "
+    avisar(f"mudou de nome ({len(renomear)}): "
            + ", ".join(c["name"] if c["name"] in nossos else "outro" for c in renomear))
 
     def garantir(dados):
@@ -175,11 +164,15 @@ def main():
         for canal in existentes:
             if (canal["type"] == dados["type"]
                     and canal["name"].casefold() == dados["name"].casefold()):
-                print("já existe:", dados["name"])
+                # já existe: acerta limite, categoria e tópico na hora, se estiverem errados
+                mudancas = {k: v for k, v in dados.items() if k != "type" and canal.get(k) != v}
+                if mudancas:
+                    api("PATCH", f"/channels/{canal['id']}", mudancas)
+                    canal.update(mudancas)
+                    avisar(f"ajustado: {dados['name']}")
+                else:
+                    print("já existe:", dados["name"])
                 return canal["id"]
-        if simular:
-            avisar(f"criaria: {dados['name']}")
-            return None
         canal = api("POST", f"/guilds/{guild}/channels", dados)
         existentes.append(canal)
         avisar(f"criado: {dados['name']}")
@@ -188,7 +181,23 @@ def main():
     for categoria, canais in ESTRUTURA:
         pai = garantir({"name": categoria, "type": CATEGORIA})
         for dados in canais:
-            garantir({**dados, "parent_id": pai} if pai else dados)
+            garantir({**dados, "parent_id": pai})
+
+    # ordem das calls num pedido só: 𝟢𝟢𝟣, 𝟢𝟢𝟤, … 𝟢𝟣𝟢; as outras calls da categoria vão pro fim
+    pai_calls = next(c["id"] for c in existentes
+                     if c["type"] == CATEGORIA and c["name"].casefold() == "abatedouro")
+    chamadas = [next(c for c in existentes if c["type"] == VOZ and c["name"].casefold() == nome.casefold())
+                for nome, _ in CALLS]
+    ids_chamadas = {c["id"] for c in chamadas}
+    extras = [c for c in existentes if c["type"] == VOZ and c.get("parent_id") == pai_calls
+              and c["id"] not in ids_chamadas]
+    payload = [{"id": c["id"], "position": i, "parent_id": pai_calls}
+               for i, c in enumerate([*chamadas, *extras])]
+    if any(c.get("position") != p["position"] or c.get("parent_id") != pai_calls
+           for c, p in zip([*chamadas, *extras], payload)):
+        api("PATCH", f"/guilds/{guild}/channels", payload)
+        for canal, p in zip([*chamadas, *extras], payload):
+            canal.update(position=p["position"], parent_id=pai_calls)
 
 
 if __name__ == "__main__":
