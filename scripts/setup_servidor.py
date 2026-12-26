@@ -6,7 +6,7 @@ Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria na
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-submundo com o confessionário e abatedouro com as calls 𝟢𝟢𝟣..𝟢𝟣𝟢. Todo nome vai na fonte
+o confessionário, o bump e as calls 𝟢𝟢𝟣..𝟢𝟣𝟢, nas categorias onde já estão. Todo nome vai na fonte
 pedida (fonte.estilizar), inclusive o nome do servidor; canal #inferno não existe mais.
 O bot.py cuida do confessionário e das calls.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
@@ -29,18 +29,20 @@ from fonte import CALLS, CALLS_ANTIGAS, CONFESSIONARIO, CATEGORIA_CALLS, SUBMUND
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
 PAINEL = "inferno"  # canal #inferno não existe mais: toda run normal apaga se ele aparecer
-# o que o --limpar mantém, além das calls de fonte.CALLS: submundo com este texto, abatedouro com as calls
-TEXTOS_PERMITIDOS = [CONFESSIONARIO]
+BUMP = "bump"
+# o que o --limpar mantém, além das calls de fonte.CALLS (bump nunca é apagado: é canal de uso, não sobra)
+TEXTOS_PERMITIDOS = [CONFESSIONARIO, BUMP]
 TEXTO, VOZ, CATEGORIA = 0, 2, 4
 
-# (nome, descrição)
+# (nome, descrição ou None): bump sem tópico, pra não apagar o tópico que o dono botar lá
 CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
+    (BUMP, None),
 ]
 # fonte.CALLS, na ordem: 𝟢𝟢𝟣 aberta pra todo mundo (0), 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢
 RENOMEAR = {chave("sepulcro"): chave(SUBMUNDO)}  # categorias: nome lógico antigo -> nome lógico novo
 ESTRUTURA = [
-    (SUBMUNDO, [{"name": estilizar(n), "type": TEXTO, "topic": t} for n, t in CANAIS_TEXTO]),
+    (SUBMUNDO, [{"name": estilizar(n), "type": TEXTO, **({"topic": t} if t else {})} for n, t in CANAIS_TEXTO]),
     (CATEGORIA_CALLS, [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
 ]
 

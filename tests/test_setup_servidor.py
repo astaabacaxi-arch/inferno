@@ -136,9 +136,22 @@ class SetupServidorTests(unittest.TestCase):
         nomes = sorted(c["name"] for c in api.canais)
         # sepulcro vira submundo estilizada (renomeação histórica); abatedouro fica como está no servidor
         self.assertEqual(nomes, sorted([fonte.estilizar("submundo"), "abatedouro",
-                                        fonte.NOME_CONFESSIONARIO]
+                                        fonte.NOME_CONFESSIONARIO, fonte.estilizar("bump")]
                                        + [n for n, _ in fonte.CALLS]))
         self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
+
+    def test_bump_eh_recriado_e_nunca_apagado(self):
+        # antigas() não tem bump: a run normal recria na fonte, na categoria do confessionário
+        api = ApiFalsa(antigas())
+        self.rodar(api)
+        bump = next(c for c in api.canais if fonte.chave(c["name"]) == "bump")
+        self.assertEqual(bump["name"], fonte.estilizar("bump"))
+        self.assertEqual(bump["parent_id"], "10")
+        self.assertNotIn("topic", bump)  # sem tópico forçado: o que o dono botar lá fica
+        # e o --limpar mantém o bump que já existe, onde ele estiver
+        api2 = ApiFalsa(antigas() + [canal(60, "bump", 0, 1, 10)])
+        self.rodar(api2, "--limpar")
+        self.assertIn("60", {c["id"] for c in api2.canais})
 
     def test_limpar_respeita_categoria_trocada_pelo_dono(self):
         canais = antigas()
