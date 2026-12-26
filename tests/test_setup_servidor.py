@@ -66,7 +66,28 @@ class ApiFalsa:
         return em_ordem
 
 
+class RespostaFalsa:
+    def __init__(self, corpo):
+        self.corpo = corpo
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.corpo
+
+
 class SetupServidorTests(unittest.TestCase):
+    def test_api_aceita_resposta_vazia_204(self):
+        for corpo, esperado in ((b"", {}), (b'{"ok": true}', {"ok": True})):
+            with patch.object(setup.urllib.request, "urlopen", return_value=RespostaFalsa(corpo)), \
+                    patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
+                self.assertEqual(setup.api("PATCH", "/guilds/1/channels", [{"id": "1", "position": 0}]), esperado)
+
+
     def rodar(self, api, *args):
         with patch.object(setup, "api", api), patch.dict(os.environ, {"DISCORD_TOKEN": "x"}), \
                 patch.object(sys, "argv", ["setup_servidor.py", *args]):
