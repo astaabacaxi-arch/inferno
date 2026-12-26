@@ -1,4 +1,4 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho, filtro de mensagens e AutoMod."""
+"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod."""
 import asyncio
 import datetime
 import os
@@ -10,14 +10,14 @@ from discord.ext import tasks
 from antiflood import AntiFlood
 from automod import criar_regras
 from filtro import violacoes
+from fonte import CALLS, CATEGORIA_CALLS, NOMES_ANTIGOS_CALLS, POSICOES_DAS_CALLS, numeros
 
 SERVIDOR = "inferno"  # o bot só age no servidor com esse nome
 PAINEL = "inferno"
 CONFESSIONARIO = "confessionário"
-# recria no que vier primeiro
+# recria na hora, no que vier primeiro; sem aviso de 𝟤𝟢 segundos e sem esperar nada
 RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 RECRIAR_COM_MENSAGENS = 100
-AVISO = datetime.timedelta(seconds=20)  # quanto antes o bot avisa no canal
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 CARMIM = 0x821116
 
@@ -54,24 +54,18 @@ SO_LEITURA = dict(
 
 
 def painel():
+    # numeros() troca qualquer dígito pelo 𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫; as letras quem desenha é o app de cada um
     view = discord.ui.LayoutView(timeout=None)
     view.add_item(
         discord.ui.Container(
-            discord.ui.TextDisplay(TITULO_PAINEL),
+            discord.ui.TextDisplay(numeros(TITULO_PAINEL)),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(TEXTO_PAINEL),
+            discord.ui.TextDisplay(numeros(TEXTO_PAINEL)),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.large),
-            discord.ui.TextDisplay(FINAL_PAINEL),
+            discord.ui.TextDisplay(numeros(FINAL_PAINEL)),
             accent_colour=CARMIM,
         )
     )
-    return view
-
-
-def aviso():
-    view = discord.ui.LayoutView(timeout=None)
-    texto = f"O confessionário será recriado em {AVISO.seconds} segundos."
-    view.add_item(discord.ui.Container(discord.ui.TextDisplay(texto), accent_colour=CARMIM))
     return view
 
 
@@ -88,7 +82,6 @@ class Satan(discord.Client):
         self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.contado_em = None  # confessionário a que o total se refere
         self.total = 0
-        self.avisado_em = None  # confessionário que já recebeu o aviso
         self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
         self.automod_feito = False
         self.proxima_tentativa_automod = None
@@ -109,6 +102,8 @@ class Satan(discord.Client):
             if faltam:
                 convite = discord.utils.oauth_url(self.user.id, permissions=PERMISSOES, scopes=("bot",))
                 print(f"::error::faltam permissões: {', '.join(faltam)}. Reconvide o bot: {convite}")
+        # na hora, sem esperar o primeiro tick do loop: painel, confessionário e calls já saem certos
+        await self.arrumar_canais()
         if not self.manter_canais.is_running():
             self.manter_canais.start()
 
@@ -143,6 +138,7 @@ class Satan(discord.Client):
             try:
                 inferno = await self.garantir_inferno(guild)
                 await self.garantir_confessionario(guild, inferno)
+                await self.garantir_calls(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
 
@@ -207,9 +203,8 @@ class Satan(discord.Client):
         if self.contado_em != atual.id:
             self.total = len([m async for m in atual.history(limit=RECRIAR_COM_MENSAGENS)])
             self.contado_em = atual.id
-        velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA - AVISO
+        velho = discord.utils.utcnow() - atual.created_at >= RECRIAR_A_CADA
         if velho or self.total >= RECRIAR_COM_MENSAGENS:
-            await self.avisar(atual)
             novo = await atual.clone()  # mantém tópico, categoria e permissões
             self.contado_em, self.total = novo.id, 0
             await self.garantir_canal_sistema(guild, novo)  # antes de apagar o canal antigo
@@ -225,17 +220,50 @@ class Satan(discord.Client):
         elif vizinhos[1:2] != [atual]:
             await atual.move(after=inferno, category=inferno.category)
 
-    async def avisar(self, canal):
-        """Avisa e espera. Se não der para avisar, a troca acontece do mesmo jeito."""
-        if self.avisado_em == canal.id:  # a troca falhou depois do aviso e está sendo refeita
-            return
-        self.avisado_em = canal.id
-        try:
-            await canal.send(view=aviso())
-        except discord.HTTPException as erro:
-            print(f"::warning::não consegui avisar no #{canal.name}: {erro}")
-            return
-        await asyncio.sleep(AVISO.total_seconds())
+    # ---------- calls ----------
+
+    @staticmethod
+    def _call_livre(guild, nome, usadas):
+        """Primeira call sem dono com esse nome (o nome novo ou o antigo da posição)."""
+        if not nome:
+            return None
+        return next(
+            (c for c in guild.voice_channels if c.id not in usadas and c.name.casefold() == nome.casefold()),
+            None,
+        )
+
+    async def garantir_calls(self, guild):
+        """𝟢𝟢𝟣 aberta pra todo mundo, 𝟢𝟢𝟤 com 𝟤 pessoas, … até a 𝟢𝟣𝟢 com 𝟣𝟢, nessa ordem.
+
+        Reaproveita a call antiga de cada posição (renomeia e acerta o limite) em vez de
+        criar outra; o que sobrar com nome de call é duplicada de uma posição já ocupada.
+        """
+        categorias = [c for c in guild.categories if c.name.casefold() == CATEGORIA_CALLS.casefold()]
+        categoria = (sorted(categorias, key=lambda c: (c.position, c.id))[0] if categorias
+                     else await guild.create_category(CATEGORIA_CALLS))
+
+        usadas, atuais = set(), []
+        for i, (nome, limite) in enumerate(CALLS):
+            canal = self._call_livre(guild, nome, usadas) or self._call_livre(guild, NOMES_ANTIGOS_CALLS[i], usadas)
+            if canal is None:
+                canal = await guild.create_voice_channel(nome, category=categoria, user_limit=limite)
+            elif canal.name != nome or canal.user_limit != limite:
+                await canal.edit(name=nome, user_limit=limite)
+            usadas.add(canal.id)
+            atuais.append(canal)
+
+        for canal in list(guild.voice_channels):
+            if canal.id not in usadas and canal.name.casefold() in POSICOES_DAS_CALLS:
+                await canal.delete()
+
+        # ordem e categoria num pedido só: mover uma a uma leria o cache ainda não atualizado
+        # da jogada anterior e desfaria a ordem; as outras calls da categoria vão pro fim
+        extras = [c for c in categoria.voice_channels if c.id not in usadas]
+        ordem = [*atuais, *extras]
+        if [c.id for c in categoria.voice_channels] != [c.id for c in ordem] or \
+                any(c.category_id != categoria.id for c in atuais):
+            payload = [{"id": c.id, "position": i, "parent_id": categoria.id} for i, c in enumerate(ordem)]
+            await self.http.bulk_channel_update(guild.id, payload)
 
     # ---------- mensagens ----------
 
