@@ -150,13 +150,14 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(("apagar", fonte.NOME_CONFESSIONARIO), self.chamadas)
         self.assertFalse(any(fonte.chave(c.name) == "inferno" for c in self.guild.text_channels))
 
-    async def test_nome_do_servidor_e_das_categorias_vao_pra_fonte(self):
+    async def test_nome_do_servidor_vai_pra_fonte_mas_categorias_ficam_como_estao(self):
         self.montar(dados_canal(snow(NOVO), "confessionário", 0), nome="inferno")
         self.permitir_sistema()  # manage_guild liga o renomear o servidor
         await self.tick()
         self.assertEqual(self.guild.name, fonte.NOME_SERVIDOR)
-        self.assertEqual(self.guild.get_channel(CAT).name, fonte.NOME_SUBMUNDO)
-        self.assertEqual(self.guild.get_channel(CAT_CALLS).name, fonte.estilizar("abatedouro"))
+        # categoria existente não é renomeada nem movida: o que o dono trocou, fica
+        self.assertEqual(self.guild.get_channel(CAT).name, "submundo")
+        self.assertEqual(self.guild.get_channel(CAT_CALLS).name, "abatedouro")
 
     async def test_recria_o_confessionario_velho_no_mesmo_lugar(self):
         self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(VELHO), "confessionário", 1, topic="Confesse."),
@@ -323,16 +324,31 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("criar", fonte.estilizar("abatedouro")), self.chamadas)
         self.assertIn(("criar", fonte.CALLS[0][0]), self.chamadas)
 
-    async def test_call_antiga_fora_da_categoria_e_adotada(self):
+    async def test_call_antiga_sem_categoria_fica_sem_categoria(self):
         solta = dados_canal(35, "sangria", 0, 2, None, bitrate=64000, user_limit=2)
         self.montar(dados_canal(10, "inferno", 0), dados_canal(snow(NOVO), "confessionário", 1),
                     solta, calls="nenhuma")
         for _ in range(3):
             await self.tick()
-        categoria, vozes = self.calls_da_categoria()
-        self.assertEqual([c.name for c in vozes], [n for n, _ in fonte.CALLS])
-        self.assertTrue(all(c.category_id == categoria.id for c in vozes))
-        self.assertIn(35, {c.id for c in vozes})  # a 𝟢𝟢𝟤 é a antiga sangria, reaproveitada
+        # sem categoria é onde o dono deixou: nada é criado nem movido pra abatedouro
+        self.assertFalse(any(fonte.chave(c.name) == "abatedouro" for c in self.guild.categories))
+        vozes = self.guild.voice_channels
+        self.assertEqual({c.name for c in vozes}, {n for n, _ in fonte.CALLS})
+        self.assertTrue(all(c.category_id is None for c in vozes))
+        self.assertEqual(self.guild.get_channel(35).name, fonte.CALLS[1][0])  # sangria reaproveitada no lugar
+
+    async def test_categoria_trocada_pelo_dono_fica_como_esta(self):
+        conclave = dados_canal(14, "conclave", 2, 4, None)
+        conf = dados_canal(snow(NOVO), "confessionário", 0, 0, 14)
+        solta = dados_canal(35, "sangria", 0, 2, 14, bitrate=64000, user_limit=2)
+        self.montar(conclave, conf, solta, calls="nenhuma")
+        for _ in range(3):
+            await self.tick()
+        self.assertEqual(self.guild.get_channel(14).name, "conclave")  # nome que o dono deu, intocado
+        self.assertEqual(self.confessionario().category_id, 14)  # confessionário não volta pra submundo
+        vozes = self.guild.get_channel(14).voice_channels
+        self.assertEqual(sorted(c.name for c in vozes), sorted(n for n, _ in fonte.CALLS))
+        self.assertFalse(any(fonte.chave(c.name) == "abatedouro" for c in self.guild.categories))
 
     async def test_call_antiga_duplicada_sai_quando_a_numerada_existe(self):
         duplicada = dados_canal(40, fonte.CALLS[1][0], 0, 2, CAT_CALLS, bitrate=64000, user_limit=2)
