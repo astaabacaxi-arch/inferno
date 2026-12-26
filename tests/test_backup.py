@@ -76,6 +76,15 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(guild, "1")
         self.assertEqual(info["permissions"], "32")
 
+    def test_diagnostico_informa_total_sem_expor_nomes(self):
+        api = FakeAPI()
+        api.respostas["/users/@me/guilds"] = [{"id": "2", "name": "outro"}]
+        with self.assertRaisesRegex(RuntimeError, "encontrei 0 com esse nome entre 1 servidores acessíveis ao bot"):
+            backup.selecionar_guild(api)
+        api.respostas["/users/@me/guilds"] = []
+        with self.assertRaisesRegex(RuntimeError, "encontrei 0 com esse nome entre 0 servidores acessíveis ao bot"):
+            backup.selecionar_guild(api)
+
     def test_paginacao_de_membros(self):
         api = FakeAPI()
         primeira = [{"user": {"id": str(i)}} for i in range(1000)]

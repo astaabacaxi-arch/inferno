@@ -111,7 +111,8 @@ def selecionar_guild(api, guild_id=None):
     exatos = [g for g in guilds if g.get("name", "").casefold() == SERVIDOR]
     alvos = exatos or [g for g in guilds if SERVIDOR in g.get("name", "").casefold()]
     if len(alvos) != 1:
-        raise RuntimeError(f"esperava um servidor Inferno; encontrei {len(alvos)}")
+        raise RuntimeError(f"esperava um servidor Inferno; encontrei {len(alvos)} com esse nome "
+                           f"entre {len(guilds)} servidores acessíveis ao bot")
     return alvos[0]["id"], alvos[0]
 
 
