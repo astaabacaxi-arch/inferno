@@ -60,7 +60,7 @@ def descobrir(api):
     except ErroAPI:
         regras = []
     return {"guild": {k: alvo.get(k) for k in ("id", "name", "permissions")},
-            "bot": {k: bot.get(k) for k in ("id", "username", "global_name") if isinstance(bot, dict)},
+            "bot": {k: bot.get(k) for k in ("id", "username", "global_name", "avatar") if isinstance(bot, dict)},
             "total_guilds": len(disponiveis), "administrator": bool(permissoes & 8),
             "missing": [nome for nome, bit in (("manage_channels", 1 << 4), ("manage_guild", 1 << 5),
                                                 ("manage_roles", 1 << 28)) if not permissoes & 8 and not permissoes & bit],
@@ -114,10 +114,23 @@ def main():
     try:
         if opcoes.descobrir:
             dados = descobrir(novo)
+            antigo_token = os.getenv("DISCORD_TOKEN", "").strip()
+            if antigo_token:
+                try:
+                    antigo = DiscordREST(antigo_token).get("/users/@me")
+                    dados["avatar_matches_old"] = bool(isinstance(antigo, dict) and dados["bot"].get("avatar")
+                                                       and antigo.get("avatar") and dados["bot"]["avatar"] == antigo["avatar"])
+                except ErroAPI:
+                    dados["avatar_matches_old"] = None
             if not opcoes.saida:
                 raise ValueError("informe --saida para o diagnóstico")
             Path(opcoes.saida).write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"::notice::destino encontrado; {dados['total_guilds']} servidor(es) acessível(is)")
+            estado = dados.get("state", {})
+            print(f"::notice::verificação: {len(estado.get('channels', []))} canais, "
+                  f"{len(estado.get('automod', []))} regras AutoMod, "
+                  f"ícone {'presente' if estado.get('icon') else 'ausente'}, "
+                  f"avatar {'igual ao antigo' if dados.get('avatar_matches_old') else 'não confirmado'}")
             return
         if not opcoes.aplicar or not opcoes.backup or not opcoes.guild_id:
             raise ValueError("informe --aplicar, --backup e --guild-id")
