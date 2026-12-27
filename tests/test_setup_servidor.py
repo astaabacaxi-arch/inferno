@@ -44,6 +44,7 @@ class ApiFalsa:
         self.sem_permissao = set(sem_permissao)
         self.nome_servidor = "inferno"
         self.canal_sistema = "11"
+        self.permissoes_everyone = str((1 << 10) | (1 << 11) | (1 << 20) | (1 << 21))
 
     def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
         self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
@@ -52,7 +53,8 @@ class ApiFalsa:
         if rota == "/users/@me":
             return {"id": "99"}
         if metodo == "GET" and rota == "/guilds/1":
-            return {"system_channel_id": self.canal_sistema, "roles": [{"id": "1", "name": "@everyone"}]}
+            return {"system_channel_id": self.canal_sistema,
+                    "roles": [{"id": "1", "name": "@everyone", "permissions": self.permissoes_everyone}]}
         if metodo == "PATCH" and rota == "/guilds/1":
             self.nome_servidor = corpo.get("name", self.nome_servidor)
             self.canal_sistema = corpo.get("system_channel_id", self.canal_sistema)
@@ -128,12 +130,14 @@ class SetupServidorTests(unittest.TestCase):
         next(c for c in canais if c["id"] == "20")["permission_overwrites"] = \
             [{"id": "1", "type": 0, "allow": 0, "deny": 1 << 11}]
         api = ApiFalsa(canais)
+        api.permissoes_everyone = str((1 << 10) | (1 << 11) | (1 << 21))  # sem conectar na base
         saida = io.StringIO()
         with patch("builtins.print", saida.write):
             self.rodar(api, "--listar")
         texto = saida.getvalue()
         self.assertIn("categoria:sepulcro[@everyone:-conectar]", texto)
         self.assertIn("call:sangria(abatedouro)[limite=99,@everyone:-chat]", texto)
+        self.assertIn("cargo @everyone: +ver -conectar +falar +chat", texto)
 
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [

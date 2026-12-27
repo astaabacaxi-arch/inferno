@@ -179,6 +179,15 @@ def main():
 
     if opcoes.listar:
         avisar(f"canais ({len(existentes)}): {texto_dos_canais(existentes)}")
+        # permissão base do @everyone: se CONECTAR estiver desligado aqui, nenhuma call entra,
+        # nem call nova — e overwrite nenhum das calls estava negando conectar
+        servidor = api("GET", f"/guilds/{guild}")
+        todos = next((r for r in servidor.get("roles") or [] if r["id"] == guild), {})
+        permissoes = int(todos.get("permissions") or 0)
+        flags = " ".join(("+" if permissoes & bit else "-") + nome
+                         for bit, nome in ((1 << 10, "ver"), (1 << 20, "conectar"),
+                                           (1 << 21, "falar"), (1 << 11, "chat")))
+        avisar(f"cargo @everyone: {flags}")
         return
 
     if opcoes.apagar:
