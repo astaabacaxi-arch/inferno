@@ -7,14 +7,15 @@ Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de pa
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --listar-servidores mostra os servidores do bot,
 com ID, contagem de membros e canais, sem mudar nada. Com --guild-id ID escolhe o servidor alvo
-exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --limpar apaga
+exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --sair-do-servidor ID
+remove o bot somente daquele servidor. Com --limpar apaga
 tudo que não foi pedido e deixa só o inferno, o confessionário, o bump e as calls 001..010,
 nas categorias onde já estão.
 Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
 O bot.py cuida do painel, do confessionário e das calls.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--listar-servidores] [--guild-id ID]
-       [--limpar] [--palavras] [--apagar nome,nome]
+       [--sair-do-servidor ID] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -146,6 +147,8 @@ def main():
     parser.add_argument("--listar-servidores", action="store_true",
                         help="listar ID, membros e canais de todos os servidores do bot, sem mudar nada")
     parser.add_argument("--guild-id", default="", help="ID exato do servidor alvo")
+    parser.add_argument("--sair-do-servidor", default="",
+                        help="ID exato do servidor do qual o bot deve sair")
     parser.add_argument("--limpar", action="store_true",
                         help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
@@ -154,6 +157,13 @@ def main():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
     guilds = api("GET", "/users/@me/guilds")
+    if opcoes.sair_do_servidor.strip():
+        sair_id = opcoes.sair_do_servidor.strip()
+        if sair_id not in {str(g["id"]) for g in guilds}:
+            sys.exit(f"ERRO: o bot não está no servidor com ID {sair_id}.")
+        api("DELETE", f"/users/@me/guilds/{sair_id}")
+        avisar(f"bot saiu do servidor (id {sair_id})")
+        return
     if opcoes.listar_servidores:
         listar_servidores(guilds)
         return

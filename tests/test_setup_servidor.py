@@ -94,11 +94,15 @@ class ApiMultiFalsa:
         self.chamadas = []
         self.guilds = [{"id": "1", "name": "inferno"}, {"id": "2", "name": "inferno"}]
         self.canais = {"1": [canal(10, "inferno", 0, 0)], "2": []}
+        self.saiu = None
 
     def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
         self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
         if rota == "/users/@me/guilds":
             return copy.deepcopy(self.guilds)
+        if metodo == "DELETE" and rota.startswith("/users/@me/guilds/"):
+            self.saiu = rota.rsplit("/", 1)[1]
+            return {}
         if metodo == "GET" and rota.startswith("/guilds/"):
             partes = rota.split("/")
             guild_id = partes[2]
@@ -159,6 +163,12 @@ class SetupServidorTests(unittest.TestCase):
         self.assertIn("servidor: inferno (id 1); membros: 50; canais: 1", texto)
         self.assertIn("servidor: inferno (id 2); membros: 2; canais: 0 [nenhum]", texto)
         self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_sair_do_servidor_usa_o_id_exato(self):
+        api = ApiMultiFalsa()
+        self.rodar(api, "--sair-do-servidor", "1")
+        self.assertEqual(api.saiu, "1")
+        self.assertEqual(api.chamadas[-1], ("DELETE", "/users/@me/guilds/1", None))
 
     def test_guild_id_escolhe_o_servidor_correto_quando_os_nomes_se_repetem(self):
         api = ApiMultiFalsa()

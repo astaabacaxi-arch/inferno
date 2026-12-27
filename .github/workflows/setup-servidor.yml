@@ -16,6 +16,11 @@ on:
         type: string
         required: false
         default: ''
+      sair_do_servidor:
+        description: ID exato do servidor do qual o bot deve sair
+        type: string
+        required: false
+        default: ''
       limpar:
         description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abismo/001-010)
         type: boolean
@@ -50,7 +55,8 @@ jobs:
           LISTAR: ${{ inputs.listar && '--listar' || '' }}
           LISTAR_SERVIDORES: ${{ inputs.listar_servidores && '--listar-servidores' || '' }}
           GUILD_ID: ${{ inputs.guild_id }}
+          SAIR_DO_SERVIDOR: ${{ inputs.sair_do_servidor }}
           LIMPAR: ${{ inputs.limpar && '--limpar' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --sair-do-servidor="$SAIR_DO_SERVIDOR" --apagar="$APAGAR"
