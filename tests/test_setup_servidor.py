@@ -122,6 +122,19 @@ class SetupServidorTests(unittest.TestCase):
         self.assertEqual(api.canais, antes)
         self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
 
+    def test_listar_mostra_limite_e_permissoes_das_calls(self):
+        canais = antigas()
+        canais[0]["permission_overwrites"] = [{"id": "1", "type": 0, "allow": 0, "deny": 1 << 20}]
+        next(c for c in canais if c["id"] == "20")["permission_overwrites"] = \
+            [{"id": "1", "type": 0, "allow": 0, "deny": 1 << 11}]
+        api = ApiFalsa(canais)
+        saida = io.StringIO()
+        with patch("builtins.print", saida.write):
+            self.rodar(api, "--listar")
+        texto = saida.getvalue()
+        self.assertIn("categoria:sepulcro[@everyone:-conectar]", texto)
+        self.assertIn("call:sangria(abatedouro)[limite=99,@everyone:-chat]", texto)
+
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [
             canal(15, "inferno", 0, 3, 12),            # painel: fica, e volta pra primeira categoria

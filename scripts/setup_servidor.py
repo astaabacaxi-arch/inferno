@@ -144,12 +144,37 @@ def main():
         # um aviso só: o GitHub corta os avisos de uma run em dez, então listar um por canal esconde o resto
         por_id = {c["id"]: c["name"] for c in canais}
         rotulo = {TEXTO: "texto", VOZ: "call", CATEGORIA: "categoria"}
+        bits = ((1 << 10, "ver"), (1 << 20, "conectar"), (1 << 21, "falar"), (1 << 11, "chat"))
+
+        def detalhe(canal):
+            # categoria/call: limite e quem nega/permite ver-conectar-falar-chat (diagnóstico de "não entra na call")
+            if canal["type"] not in (VOZ, CATEGORIA):
+                return ""
+            partes = []
+            if canal["type"] == VOZ:
+                partes.append(f"limite={canal.get('user_limit')}")
+            if canal.get("rtc_region"):
+                partes.append(f"regiao={canal['rtc_region']}")
+            for o in canal.get("permission_overwrites") or []:
+                quem = "@everyone" if o.get("type") == 0 and o.get("id") == guild else \
+                    f"{'membro' if o.get('type') == 1 else 'cargo'}:{o.get('id')}"
+                flags = []
+                for bit, nome in bits:
+                    if int(o.get("allow") or 0) & bit:
+                        flags.append("+" + nome)
+                    if int(o.get("deny") or 0) & bit:
+                        flags.append("-" + nome)
+                if flags:
+                    partes.append(quem + ":" + "/".join(flags))
+            return f"[{','.join(partes)}]" if partes else ""
+
         partes = []
         for canal in sorted(canais, key=lambda c: (c["type"] != CATEGORIA,
                                                    por_id.get(c.get("parent_id") or "", ""),
                                                    c.get("position", 0), c["id"])):
             pai = por_id.get(canal.get("parent_id") or "", "")
-            partes.append(f"{rotulo.get(canal['type'], canal['type'])}:{canal['name']}" + (f"({pai})" if pai else ""))
+            partes.append(f"{rotulo.get(canal['type'], canal['type'])}:{canal['name']}"
+                          + (f"({pai})" if pai else "") + detalhe(canal))
         return ", ".join(partes)
 
     if opcoes.listar:
