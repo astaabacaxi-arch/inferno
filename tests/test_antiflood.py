@@ -41,6 +41,35 @@ class AntiFloodTests(unittest.TestCase):
         motivos = [self.msg(t, passo=4) for t in ("aaa", "aaaa", "ass", "aas", "aass", "osisis")]
         self.assertEqual(motivos, ["", ""] + ["repetida"] * 3 + ["curtas em sequência"])
 
+    def test_parede_de_letras_do_print_eh_apagada_na_primeira(self):
+        # ninguém passou do limite de caracteres do Discord, mas cada mensagem
+        # é uma parede de K/A repetido, alternando de usuário como no print
+        textos = ["KA" * 300, "KAKAK" * 120, "KA" * 250 + "K", "KAKAKK" * 100]
+        motivos = [self.msg(t, usuario=1 if i % 2 == 0 else 2, passo=4) for i, t in enumerate(textos)]
+        self.assertEqual(motivos, ["parede de letras"] * 4)
+        # risada curta de conversa continua passando, mesmo com o canal quente
+        self.assertEqual(self.msg("kkkkk", usuario=9, passo=4), "")
+        self.assertEqual(self.msg("k" * 80, usuario=9), "")
+
+    def test_assinatura_da_parede_ignora_o_desenho(self):
+        self.assertEqual(assinatura("KA" * 250), assinatura("KAKAKK" * 100))
+
+    def test_volume_de_caracteres_bloqueia_a_insistencia(self):
+        vocab = ("tempo casa rua livro porta janela ponte caminho mar montanha rio flor pedra papel caneta "
+                 "mesa cadeira escola cidade campo vento chuva sol lua estrela familia amigo historia "
+                 "memoria sonho coracao palavra frase verso musica danca").split()
+
+        def txt(desloc):
+            return " ".join(vocab[(desloc + i) % len(vocab)] for i in range(110))
+
+        # um usuário só: a primeira mensagem grande passa, a insistência em volume não
+        self.assertEqual([self.msg(txt(i * 7), passo=1) for i in range(3)],
+                         ["", "", "volume alto"])
+        # alternando de usuário, quem estoura é o volume do canal
+        self.filtro = AntiFlood(clock=lambda: self.now)
+        motivos = [self.msg(txt(u * 11), usuario=u, passo=1) for u in (1, 2, 3, 1, 2, 3)]
+        self.assertEqual(motivos, ["", "", "", "", "volume alto", "volume alto"])
+
     def test_curtas_diferentes_em_sequencia(self):
         textos = ["bola", "gfd", "tu", "123", "pow", "xim", "fogo"]
         self.assertEqual([self.msg(t, passo=4) for t in textos], [""] * 4 + ["curtas em sequência"] * 3)

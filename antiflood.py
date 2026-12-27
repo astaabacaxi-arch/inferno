@@ -50,8 +50,31 @@ def _folga(sig):
     return 3 if _RISADA.fullmatch(sig) else 1.5 if sig in _COMUNS else 1
 
 
+def _letras(limpo):
+    return [c for c in limpo if c.isalpha()]
+
+
+def _parede(limpo):
+    """Mensagem longa feita de pouquíssimas letras repetidas (parede de KAKA…).
+
+    Não é a risada curta da conversa: com 180+ letras e no máximo 5 letras
+    distintas (ou 92% concentradas nas 5 mais comuns), sobra só enchimento.
+    """
+    letras = _letras(limpo)
+    if len(letras) < 180:
+        return False
+    if len(set(letras)) <= 5:
+        return True
+    mais_frequentes = Counter(letras).most_common(5)
+    return sum(n for _, n in mais_frequentes) >= 0.92 * len(letras)
+
+
 def assinatura(texto):
     limpo = _limpar(texto)
+    if _parede(limpo):
+        # toda variante da parede (KAKA…, KAKAKK…) vira a mesma assinatura:
+        # é o que deixa repetida/flood em grupo pegarem quem troca o desenho
+        return "#" + "".join(sorted(set(_letras(limpo))))
     if sum(ch.isalpha() for ch in limpo) >= 3:
         limpo = "".join(ch for ch in limpo if not ch.isdigit())
     palavras = dict.fromkeys(_palavra(p) for p in limpo.split())
@@ -72,6 +95,7 @@ def em_loop(texto, minimo=6):
 @dataclass
 class _Usuario:
     ritmo: deque = field(default_factory=deque)
+    volume: deque = field(default_factory=deque)  # (quando, nº de caracteres) na janela curta
     bloqueado_ate: float = 0.0
     estouros: int = 0
     historico: deque = field(default_factory=lambda: deque(maxlen=60))
@@ -89,19 +113,29 @@ class AntiFlood:
     CURTAS = (4, 30)  # mensagens de até 6 letras, mesmo que diferentes
     GRUPO = ((4, 30), (8, 300))
     SEMELHANCA = 0.85
+    # volume de caracteres na janela: mensagem gigante alternando entre
+    # usuários não estoura ritmo nem repetida, mas estoura aqui
+    VOLUME_JANELA = 30
+    VOLUME_USUARIO = 2000
+    VOLUME_CANAL = 3000
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self._usuarios = {}
         self._grupos = defaultdict(lambda: deque(maxlen=60))
+        self._canais = defaultdict(lambda: deque(maxlen=200))  # canal -> (quando, caracteres)
         self._proxima_limpeza = 0.0
 
     def avaliar(self, canal_id, usuario_id, texto, *, chave=None):
         agora = self.clock()
-        texto = texto[:300]
+        bruto = texto or ""
+        tamanho = len(bruto)
+        parede = _parede(_limpar(bruto))  # no texto inteiro, antes do corte de 300 da assinatura
+        texto = bruto[:300]
         self._limpar_memoria(agora)
         u = self._usuarios.setdefault(usuario_id, _Usuario())
         u.visto = agora
+        volume_estourou = self._registrar_volume(u, canal_id, tamanho, agora)
         sig = assinatura(texto) if texto.strip() else (chave or "")
         copias = self._copias(u, sig, agora) if sig else []
 
@@ -112,8 +146,12 @@ class AntiFlood:
         motivo = ""
         if self._ritmo_estourou(u, agora):
             motivo = "flood"
+        elif parede:
+            motivo = "parede de letras"
         elif texto and em_loop(texto):
             motivo = "palavra em loop"
+        elif volume_estourou:
+            motivo = "volume alto"
         elif any(
             sum(1 for c in copias if c[0] > agora - janela) >= limite * folga
             for limite, janela in self.REPETIDA
@@ -124,6 +162,29 @@ class AntiFlood:
         if sig and self._grupo_estourou(canal_id, sig, usuario_id, agora, folga) and not motivo:
             motivo = "flood em grupo"
         return motivo
+
+    def _registrar_volume(self, u, canal_id, tamanho, agora):
+        """True se esta mensagem passa do volume de caracteres da janela (usuário ou canal).
+
+        A primeira mensagem gigante de um desabafo passa; insistir em volume
+        na mesma janela é que apaga — inclusive alternando de usuário.
+        """
+        if tamanho <= 0:
+            return False
+        while u.volume and u.volume[0][0] <= agora - self.VOLUME_JANELA:
+            u.volume.popleft()
+        fila = self._canais[canal_id]
+        while fila and fila[0][0] <= agora - self.VOLUME_JANELA:
+            fila.popleft()
+        antes_u = sum(n for _, n in u.volume)
+        antes_c = sum(n for _, n in fila)
+        # mensagem curta não cai por volume alheio: só quem está enchendo a janela de texto paga
+        estourou = tamanho >= 150 and (
+            (antes_u > 0 and antes_u + tamanho > self.VOLUME_USUARIO)
+            or (antes_c > 0 and antes_c + tamanho > self.VOLUME_CANAL))
+        u.volume.append((agora, tamanho))
+        fila.append((agora, tamanho))
+        return estourou
 
     def _copias(self, u, sig, agora):
         janela = max(j for _, j in self.REPETIDA)
@@ -192,3 +253,8 @@ class AntiFlood:
         for chave, fila in list(self._grupos.items()):
             if fila[-1][0] <= agora - janela:
                 del self._grupos[chave]
+        for canal_id, fila in list(self._canais.items()):
+            while fila and fila[0][0] <= agora - self.VOLUME_JANELA:
+                fila.popleft()
+            if not fila:
+                del self._canais[canal_id]
