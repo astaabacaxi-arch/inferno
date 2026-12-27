@@ -135,8 +135,9 @@ class SetupServidorTests(unittest.TestCase):
         with patch("builtins.print", saida.write):
             self.rodar(api, "--listar")
         texto = saida.getvalue()
-        self.assertIn("categoria:sepulcro[@everyone:-conectar]", texto)
-        self.assertIn("call:sangria(abatedouro)[limite=99,@everyone:-chat]", texto)
+        self.assertIn("servidor: inferno (id 1)", texto)
+        self.assertIn("categoria:sepulcro[@everyone:-conectar]#10", texto)
+        self.assertIn("call:sangria(abatedouro)[limite=99,@everyone:-chat]#20", texto)
         self.assertIn("cargo @everyone: +ver -conectar +falar +chat", texto)
 
     def test_apagar_tambem_apaga_call_pelo_nome(self):
