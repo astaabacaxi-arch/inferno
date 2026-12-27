@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       limpar:
-        description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump; voz nenhuma fica)
+        description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abismo/001-010)
         type: boolean
         default: false
       palavras:

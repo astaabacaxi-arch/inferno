@@ -1,16 +1,15 @@
 """Cria os canais temáticos do bot Satan no servidor "inferno", na hora, sem simular.
 
-Só cria o que falta (texto), acerta nome/ordem do que já existe, deixa todos os nomes em
-minúsculo e aplica RENOMEAR. Canal de voz não é criado nem mantido: run normal não mexe
-em call que existir, e --limpar apaga todas.
+Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 001..010 reaproveitam
+as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
 Só apaga o canal de texto ou de voz citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-o inferno, o confessionário e o bump, nas categorias onde já estão (voz nenhuma fica).
+o inferno, o confessionário, o bump e as calls 001..010, nas categorias onde já estão.
 Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
-O bot.py cuida do painel e do confessionário.
+O bot.py cuida do painel, do confessionário e das calls.
 Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
@@ -26,13 +25,13 @@ from pathlib import Path
 PASTA = Path(__file__).parent.parent
 sys.path.insert(0, str(PASTA))
 from automod import listas
-from fonte import CONFESSIONARIO, INFERNO, SUBMUNDO, chave, normalizar
+from fonte import CALLS, CALLS_ANTIGAS, CONFESSIONARIO, CATEGORIA_CALLS, INFERNO, SUBMUNDO, chave, normalizar
 
 API = os.getenv("DISCORD_API", "https://discord.com/api/v10")
 SERVIDOR = "inferno"
 PAINEL = INFERNO
 BUMP = "bump"
-# o que o --limpar mantém (painel/bump são canais de uso, não sobra; canal de voz não fica nenhum)
+# o que o --limpar mantém, além das calls de fonte.CALLS (painel/bump são canais de uso, não sobra)
 TEXTOS_PERMITIDOS = [PAINEL, CONFESSIONARIO, BUMP]
 # SO_LEITURA do bot.py (send_messages, add_reactions, threads) nos bits do Discord
 NAO_ESCREVE = (1 << 11) | (1 << 6) | (1 << 34) | (1 << 35) | (1 << 38)
@@ -44,9 +43,11 @@ CANAIS_TEXTO = [
     ("confessionário", "Confesse seus pecados."),
     (BUMP, None),
 ]
+# fonte.CALLS, na ordem: 001 aberta pra todo mundo (0), 002 com 2 pessoas, … até a 010 com 10
 RENOMEAR = {chave("sepulcro"): chave(SUBMUNDO)}  # categorias: nome lógico antigo -> nome lógico novo
 ESTRUTURA = [
     (SUBMUNDO, [{"name": n, "type": TEXTO, **({"topic": t} if t else {})} for n, t in CANAIS_TEXTO]),
+    (CATEGORIA_CALLS, [{"name": n, "type": VOZ, "user_limit": q} for n, q in CALLS]),
 ]
 
 
@@ -215,7 +216,12 @@ def main():
         nome = chave(canal["name"])
         if canal["type"] == CATEGORIA:
             return RENOMEAR[nome] if nome in RENOMEAR else normalizar(canal["name"])
-        # voz não é mantida pelo setup: o que existir só tem a fonte normalizada no nome
+        if canal["type"] == VOZ:
+            # a call antiga vira a numerada da sua posição (sangria -> 002, matadouro -> 009…)
+            if nome in CALLS_ANTIGAS:
+                return CALLS_ANTIGAS[nome]
+            achadas = [n for n, _ in CALLS if chave(n) == nome]
+            return achadas[0] if achadas else normalizar(canal["name"]).lower()
         if nome == chave(PAINEL):
             return PAINEL
         if nome == chave(CONFESSIONARIO):
@@ -240,14 +246,25 @@ def main():
         for canal in existentes:
             if (canal["type"] == dados["type"]
                     and chave(canal["name"]) == chave(dados["name"])):
-                # já existe: acerta nome/tópico na hora; categoria NÃO — onde o dono
+                # já existe: acerta nome/limite/tópico na hora; categoria NÃO — onde o dono
                 # deixou o canal (e o nome que ele deu à categoria) fica como está, menos o
                 # #inferno, que volta pra primeira categoria (pedido ao recriá-lo)
                 mudancas = {k: v for k, v in dados.items()
                             if k not in ("type", "permission_overwrites", "parent_id")
                             and not (dados["type"] == CATEGORIA and k == "name")
                             and canal.get(k) != v}
-                if dados["type"] == TEXTO and chave(dados["name"]) == chave(PAINEL):
+                if dados["type"] == VOZ:
+                    # call sem escrita de texto, mantendo o resto das permissões que ela já tem
+                    atuais = [dict(o) for o in canal.get("permission_overwrites") or []]
+                    alvo = next((o for o in atuais if o["id"] == guild and o["type"] == 0), None)
+                    if alvo is None:
+                        alvo = {"id": guild, "type": 0, "allow": 0, "deny": 0}
+                        atuais.append(alvo)
+                    alvo["deny"] = int(alvo.get("deny", 0)) | (1 << 11)  # SEND_MESSAGES pra @everyone
+                    if {tuple(sorted(o.items())) for o in atuais} != \
+                            {tuple(sorted(o.items())) for o in canal.get("permission_overwrites") or []}:
+                        mudancas["permission_overwrites"] = atuais
+                elif dados["type"] == TEXTO and chave(dados["name"]) == chave(PAINEL):
                     # #inferno só-leitura: membro não escreve/reage/abre thread; o bot publica o painel
                     if dados.get("parent_id") and canal.get("parent_id") != dados["parent_id"]:
                         mudancas["parent_id"] = dados["parent_id"]
@@ -280,12 +297,20 @@ def main():
         return canal["id"]
 
     def pai_do_grupo(categoria, canais):
-        # grupo do #inferno: a primeira categoria do servidor (onde ele fica, no topo);
-        # só cria a categoria (em letras normais) se não houver nenhuma
-        categorias = sorted((c for c in existentes if c["type"] == CATEGORIA),
-                            key=lambda c: (c.get("position", 0), c["id"]))
-        if categorias:
-            return categorias[0]["id"]
+        # grupo do #inferno: a primeira categoria do servidor (onde ele fica, no topo)
+        if categoria == SUBMUNDO:
+            categorias = sorted((c for c in existentes if c["type"] == CATEGORIA),
+                                key=lambda c: (c.get("position", 0), c["id"]))
+            if categorias:
+                return categorias[0]["id"]
+            return garantir({"name": categoria, "type": CATEGORIA})
+        # os outros grupos: categoria atual do primeiro canal que já existe, onde o dono o deixou;
+        # só cria a categoria (em letras normais) se nenhum canal do grupo existe ainda
+        for dados in canais:
+            dono = next((c for c in existentes if c["type"] == dados["type"]
+                         and chave(c["name"]) == chave(dados["name"])), None)
+            if dono is not None:
+                return dono.get("parent_id")
         return garantir({"name": categoria, "type": CATEGORIA})
 
     pais = {}
@@ -293,7 +318,9 @@ def main():
         pai = pai_do_grupo(categoria, canais)
         pais[categoria] = pai
         for dados in canais:
-            if dados["type"] == TEXTO and chave(dados["name"]) == chave(PAINEL):
+            if dados["type"] == VOZ:  # call nova já nasce sem escrita de texto
+                extra = {"permission_overwrites": [{"id": guild, "type": 0, "allow": 0, "deny": 1 << 11}]}
+            elif dados["type"] == TEXTO and chave(dados["name"]) == chave(PAINEL):
                 # #inferno novo já nasce só-leitura pros membros, com o bot podendo publicar
                 extra = {"permission_overwrites": [
                     {"id": guild, "type": 0, "allow": 0, "deny": NAO_ESCREVE},
@@ -322,17 +349,32 @@ def main():
         for canal, p in zip([*textos_grupo, *extras_textos], payload_textos):
             canal.update(position=p["position"])
 
+    # ordem das calls num pedido só: 001, 002, … 010; as outras calls da categoria vão pro fim
+    pai_calls = pais[CATEGORIA_CALLS]
+    chamadas = [next(c for c in existentes if c["type"] == VOZ and chave(c["name"]) == chave(nome))
+                for nome, _ in CALLS]
+    ids_chamadas = {c["id"] for c in chamadas}
+    extras = [c for c in existentes if c["type"] == VOZ and c.get("parent_id") == pai_calls
+              and c["id"] not in ids_chamadas]
+    # sem parent_id no bloco: o Discord aceita no máximo um canal com parent_id mudando
+    # por pedido (40009); categoria errada o garantir() já acertou um a um acima
+    payload = [{"id": c["id"], "position": i} for i, c in enumerate([*chamadas, *extras])]
+    if any(c.get("position") != p["position"] for c, p in zip([*chamadas, *extras], payload)):
+        api("PATCH", f"/guilds/{guild}/channels", payload)
+        for canal, p in zip([*chamadas, *extras], payload):
+            canal.update(position=p["position"])
+
     if not opcoes.limpar:
         return
 
-    # --limpar: ficam inferno, confessionário e bump; voz nenhuma fica (todas são apagadas);
-    # categoria trocada pelo dono não volta (menos o #inferno, que fica na primeira)
+    # --limpar: ficam inferno, confessionário, bump e as calls 001..010; categoria trocada
+    # pelo dono não volta (menos o #inferno, que fica na primeira); o resto sai um por um
     def primeiro(tipo, nome):
         achados = [c for c in existentes if c["type"] == tipo and chave(c["name"]) == chave(nome)]
         return sorted(achados, key=lambda c: (c.get("position", 0), c["id"]))[0] if achados else None
 
     # categorias que ficam: as que hoje guardam os canais pedidos (pais), mesmo se o dono as trocou
-    manter = {p for p in pais.values() if p}
+    manter = {p for p in pais.values() if p} | ids_chamadas
     for nome in TEXTOS_PERMITIDOS:
         canal = primeiro(TEXTO, nome)
         if canal is not None:
