@@ -6,7 +6,8 @@ Só apaga o canal de texto, de voz ou categoria citado pelo nome em --apagar, e 
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --listar-servidores mostra os servidores do bot,
-com ID, contagem de membros e canais, sem mudar nada. Com --guild-id ID escolhe o servidor alvo
+com ID, contagem de membros e canais, sem mudar nada. Com --verificar confere painel, AutoMod
+e permissões das calls. Com --guild-id ID escolhe o servidor alvo
 exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --sair-do-servidor ID
 remove o bot somente daquele servidor. Com --limpar apaga
 tudo que não foi pedido e deixa só o inferno, o confessionário, o bump e as calls 001..010,
@@ -14,8 +15,8 @@ nas categorias onde já estão.
 Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
 O bot.py cuida do painel, do confessionário e das calls.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--listar-servidores] [--guild-id ID]
-       [--sair-do-servidor ID] [--limpar] [--palavras] [--apagar nome,nome]
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--listar-servidores] [--verificar]
+       [--guild-id ID] [--sair-do-servidor ID] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -107,6 +108,37 @@ def listar_servidores(guilds):
         )
 
 
+def verificar_servidor(guild, canais):
+    """Confere painel, AutoMod e calls sem imprimir o conteúdo das mensagens."""
+    eu = api("GET", "/users/@me")["id"]
+    regras = api("GET", f"/guilds/{guild}/auto-moderation/rules")
+    resumo = []
+    for regra in sorted(regras, key=lambda r: int(r["id"])):
+        acoes = ",".join(str(a["type"]) for a in regra.get("actions", [])) or "nenhuma"
+        estado = "ligada" if regra.get("enabled") else "desligada"
+        resumo.append(f"{regra['name']}[tipo {regra['trigger_type']}, {estado}, ações {acoes}]")
+    avisar(f"AutoMod ({len(regras)}): " + ("; ".join(resumo) or "nenhuma"))
+
+    painel = next((c for c in canais if c["type"] == TEXTO and chave(c["name"]) == chave(PAINEL)), None)
+    if painel is None:
+        avisar("Painel: canal #inferno não encontrado")
+    else:
+        mensagens = api("GET", f"/channels/{painel['id']}/messages?limit=20")
+        proprias = [m for m in mensagens if m.get("author", {}).get("id") == eu]
+        componentes = sum(len(m.get("components") or []) for m in proprias)
+        avisar(f"Painel: {len(proprias)} mensagem(ns) do bot e {componentes} componente(s) nos 20 últimos")
+
+    nomes_calls = {chave(nome) for nome, _ in CALLS}
+    calls = [c for c in canais if c["type"] == VOZ and chave(c["name"]) in nomes_calls]
+    bloqueadas = 0
+    for call in calls:
+        everyone = next((o for o in call.get("permission_overwrites") or []
+                         if o.get("type") == 0 and str(o.get("id")) == str(guild)), None)
+        if everyone is not None and int(everyone.get("deny") or 0) & (1 << 11):
+            bloqueadas += 1
+    avisar(f"Calls: {bloqueadas}/{len(calls)} com texto negado para @everyone")
+
+
 def termos_do_repositorio():
     """Tudo o que já passou por palavras/. O que está no Discord e não está aqui foi alguém que pôs à mão."""
     log = subprocess.run(["git", "log", "-p", "--format=", "--", "palavras"],
@@ -146,6 +178,8 @@ def main():
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
     parser.add_argument("--listar-servidores", action="store_true",
                         help="listar ID, membros e canais de todos os servidores do bot, sem mudar nada")
+    parser.add_argument("--verificar", action="store_true",
+                        help="conferir painel, AutoMod e permissões das calls sem mudar nada")
     parser.add_argument("--guild-id", default="", help="ID exato do servidor alvo")
     parser.add_argument("--sair-do-servidor", default="",
                         help="ID exato do servidor do qual o bot deve sair")
@@ -180,6 +214,9 @@ def main():
     if opcoes.palavras:
         return atualizar_palavras(guild)
     existentes = api("GET", f"/guilds/{guild}/channels")
+    if opcoes.verificar:
+        verificar_servidor(guild, existentes)
+        return
 
     def texto_dos_canais(canais):
         # um aviso só: o GitHub corta os avisos de uma run em dez, então listar um por canal esconde o resto

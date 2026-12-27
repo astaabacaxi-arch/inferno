@@ -11,6 +11,10 @@ on:
         description: listar ID, membros e canais de todos os servidores do bot, sem mudar nada
         type: boolean
         default: false
+      verificar:
+        description: conferir painel, AutoMod e permissões das calls, sem mudar nada
+        type: boolean
+        default: false
       guild_id:
         description: ID exato do servidor alvo (útil com vários servidores com o mesmo nome)
         type: string
@@ -54,9 +58,10 @@ jobs:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           LISTAR: ${{ inputs.listar && '--listar' || '' }}
           LISTAR_SERVIDORES: ${{ inputs.listar_servidores && '--listar-servidores' || '' }}
+          VERIFICAR: ${{ inputs.verificar && '--verificar' || '' }}
           GUILD_ID: ${{ inputs.guild_id }}
           SAIR_DO_SERVIDOR: ${{ inputs.sair_do_servidor }}
           LIMPAR: ${{ inputs.limpar && '--limpar' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --sair-do-servidor="$SAIR_DO_SERVIDOR" --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $VERIFICAR $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --sair-do-servidor="$SAIR_DO_SERVIDOR" --apagar="$APAGAR"

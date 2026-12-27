@@ -152,6 +152,36 @@ class SetupServidorTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 setup.api("DELETE", "/channels/1")
 
+    def test_verificar_confere_painel_automod_e_calls_sem_ler_conteudo(self):
+        painel = canal(20, "inferno", 0, 0, 10)
+        call = canal(21, "001", 2, 0, 11, user_limit=0,
+                     permission_overwrites=[{"id": "2", "type": 0, "allow": 0, "deny": 1 << 11}])
+        respostas = {
+            ("GET", "/users/@me"): {"id": "99"},
+            ("GET", "/guilds/2/auto-moderation/rules"): [
+                {"id": "1", "name": "spam", "trigger_type": 3, "enabled": True, "actions": [{"type": 1}]},
+            ],
+            ("GET", "/channels/20/messages?limit=20"): [
+                {"author": {"id": "99"}, "components": [{}], "content": "não deve aparecer"},
+                {"author": {"id": "50"}, "components": [], "content": "mensagem de outro"},
+            ],
+        }
+        chamadas = []
+
+        def api(metodo, rota, corpo=None, ignorar_erro=False):
+            chamadas.append((metodo, rota))
+            return respostas[(metodo, rota)]
+
+        saida = io.StringIO()
+        with patch.object(setup, "api", api), patch("builtins.print", saida.write):
+            setup.verificar_servidor("2", [painel, call])
+        texto = saida.getvalue()
+        self.assertIn("AutoMod (1)", texto)
+        self.assertIn("Painel: 1 mensagem(ns) do bot e 1 componente(s)", texto)
+        self.assertIn("Calls: 1/1 com texto negado para @everyone", texto)
+        self.assertNotIn("não deve aparecer", texto)
+        self.assertTrue(all(m == "GET" for m, _ in chamadas))
+
     def test_listar_nao_mexe_em_nada(self):
         antes = antigas()
         api = ApiFalsa(antes)
