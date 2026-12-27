@@ -139,6 +139,14 @@ class SetupServidorTests(unittest.TestCase):
         self.assertIn("call:sangria(abatedouro)[limite=99,@everyone:-chat]", texto)
         self.assertIn("cargo @everyone: +ver -conectar +falar +chat", texto)
 
+    def test_apagar_tambem_apaga_call_pelo_nome(self):
+        api = ApiFalsa(antigas())
+        self.rodar(api, "--apagar=sangria,confessionário")
+        nomes = {c["name"] for c in api.canais}
+        self.assertNotIn("sangria", nomes)  # call antiga apagada pelo nome, como canal de texto
+        self.assertNotIn("confessionário", nomes)
+        self.assertIn("profanação", nomes)  # as outras calls ficam
+
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [
             canal(15, "inferno", 0, 3, 12),            # painel: fica, e volta pra primeira categoria
