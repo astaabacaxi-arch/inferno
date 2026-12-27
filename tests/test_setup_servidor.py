@@ -195,6 +195,16 @@ class SetupServidorTests(unittest.TestCase):
         self.assertNotIn("confessionário", nomes)
         self.assertIn("profanação", nomes)  # as outras calls ficam
 
+    def test_apagar_remove_categoria_depois_do_canal(self):
+        api = ApiFalsa([
+            canal(10, "Canais de Texto", 4, 0),
+            canal(11, "geral", 0, 0, 10),
+        ])
+        self.rodar(api, "--apagar=Canais de Texto,geral")
+        self.assertEqual(api.canais, [])
+        deletes = [r for m, r, _ in api.chamadas if m == "DELETE"]
+        self.assertEqual(deletes, ["/channels/11", "/channels/10"])
+
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [
             canal(15, "inferno", 0, 3, 12),            # painel: fica, e volta pra primeira categoria

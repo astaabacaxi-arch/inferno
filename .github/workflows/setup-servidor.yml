@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       apagar:
-        description: canais (texto ou voz) a apagar, separados por vírgula (vazio = criar os que faltam)
+        description: canais (texto, voz ou categoria) a apagar, separados por vírgula (vazio = criar os que faltam)
         type: string
         default: ''
 
