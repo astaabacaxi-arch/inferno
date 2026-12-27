@@ -138,6 +138,11 @@ class SetupServidorTests(unittest.TestCase):
                     patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
                 self.assertEqual(setup.api("PATCH", "/guilds/1/channels", [{"id": "1", "position": 0}]), esperado)
 
+    def test_api_envia_json_vazio_quando_pedido(self):
+        with patch.object(setup.urllib.request, "urlopen", return_value=RespostaFalsa(b"")) as urlopen, \
+                patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
+            setup.api("DELETE", "/users/@me/guilds/1", {})
+        self.assertEqual(urlopen.call_args.args[0].data, b"{}")
 
     def test_api_ignora_erro_quando_pedido(self):
         erro = urllib.error.HTTPError("https://x", 403, "sem permissão", {}, io.BytesIO(b"{}"))
@@ -168,7 +173,7 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiMultiFalsa()
         self.rodar(api, "--sair-do-servidor", "1")
         self.assertEqual(api.saiu, "1")
-        self.assertEqual(api.chamadas[-1], ("DELETE", "/users/@me/guilds/1", None))
+        self.assertEqual(api.chamadas[-1], ("DELETE", "/users/@me/guilds/1", {}))
 
     def test_guild_id_escolhe_o_servidor_correto_quando_os_nomes_se_repetem(self):
         api = ApiMultiFalsa()

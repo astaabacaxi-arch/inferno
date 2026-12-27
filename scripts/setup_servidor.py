@@ -60,7 +60,7 @@ def api(metodo, rota, corpo=None, ignorar_erro=False):
     req = urllib.request.Request(
         API + rota,
         method=metodo,
-        data=json.dumps(corpo).encode() if corpo else None,
+        data=json.dumps(corpo).encode() if corpo is not None else None,
         headers={
             "Authorization": "Bot " + os.environ["DISCORD_TOKEN"].strip(),
             "Content-Type": "application/json",
@@ -161,7 +161,7 @@ def main():
         sair_id = opcoes.sair_do_servidor.strip()
         if sair_id not in {str(g["id"]) for g in guilds}:
             sys.exit(f"ERRO: o bot não está no servidor com ID {sair_id}.")
-        api("DELETE", f"/users/@me/guilds/{sair_id}")
+        api("DELETE", f"/users/@me/guilds/{sair_id}", {})
         avisar(f"bot saiu do servidor (id {sair_id})")
         return
     if opcoes.listar_servidores:
