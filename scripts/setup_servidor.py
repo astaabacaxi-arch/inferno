@@ -2,7 +2,7 @@
 
 Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 001..010 reaproveitam
 as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
-Só apaga canal de texto citado pelo nome em --apagar, e nesse caso não cria nada.
+Só apaga o canal de texto ou de voz citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
@@ -121,7 +121,7 @@ def atualizar_palavras(guild):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apagar", default="", help="canais de texto, separados por vírgula")
+    parser.add_argument("--apagar", default="", help="canais (texto ou voz) a apagar, separados por vírgula")
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
     parser.add_argument("--limpar", action="store_true",
                         help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
@@ -192,7 +192,7 @@ def main():
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
-        alvos = [c for c in existentes if c["type"] == TEXTO and c["name"].casefold() in nomes]
+        alvos = [c for c in existentes if c["type"] in (TEXTO, VOZ) and c["name"].casefold() in nomes]
         for canal in alvos:
             api("DELETE", f"/channels/{canal['id']}")
         feitos = {c["name"].casefold() for c in alvos}
