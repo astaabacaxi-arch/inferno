@@ -1,4 +1,4 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
+"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, filtro de mensagens e AutoMod.
 
 Letras e números dos nomes sempre normais (fonte.py só reconhece nome
 antigo estilizado pra achar o canal). O #inferno fica na primeira
@@ -16,10 +16,7 @@ from discord.ext import tasks
 from antiflood import AntiFlood
 from automod import criar_regras
 from filtro import violacoes
-from fonte import (
-    CALLS, CATEGORIA_CALLS, CONFESSIONARIO, INFERNO, NOMES_ANTIGOS_CALLS,
-    POSICOES_DAS_CALLS, SERVIDOR, SUBMUNDO, chave,
-)
+from fonte import CONFESSIONARIO, INFERNO, SERVIDOR, SUBMUNDO, chave
 
 PAINEL = INFERNO
 # recria só pela idade (nada de contar mensagens); um minuto antes avisa no canal, em letras normais
@@ -144,7 +141,6 @@ class Satan(discord.Client):
             try:
                 inferno = await self.garantir_inferno(guild)
                 await self.garantir_confessionario(guild, inferno)
-                await self.garantir_calls(guild)
             except (discord.HTTPException, ValueError) as erro:
                 print(f"::warning::não consegui arrumar os canais: {erro}")
             # por último e sem derrubar o resto: renomear o servidor não pode travar confessionário/calls
@@ -310,81 +306,6 @@ class Satan(discord.Client):
                 await atual.move(after=inferno)
         elif vizinhos and vizinhos[0].id != atual.id:
             await atual.move(beginning=True)
-
-    # ---------- calls ----------
-
-    @staticmethod
-    def _call_livre(guild, nome, usadas):
-        """Primeira call sem dono com esse nome (o nome novo ou o antigo da posição, em qualquer fonte)."""
-        if not nome:
-            return None
-        return next(
-            (c for c in guild.voice_channels if c.id not in usadas and chave(c.name) == chave(nome)),
-            None,
-        )
-
-    async def garantir_calls(self, guild):
-        """001 aberta pra todo mundo, 002 com 2 pessoas, … até a 010 com 10, nessa ordem.
-
-        Reaproveita a call antiga de cada posição (renomeia e acerta o limite) em vez de
-        criar outra; o que sobrar com nome de call é duplicada de uma posição já ocupada.
-        """
-        # categoria das calls é a que o dono deixou: vale a categoria da primeira
-        # call que já existe (ela pode estar sem categoria); só cria se não existir call nenhuma
-        existente = next(
-            (c for nome, _ in CALLS if (c := self._call_livre(guild, nome, set())) is not None),
-            None,
-        ) or next(
-            (c for antigo in NOMES_ANTIGOS_CALLS if antigo and (c := self._call_livre(guild, antigo, set()))),
-            None,
-        )
-        if existente is not None:
-            categoria = guild.get_channel(existente.category_id) if existente.category_id else None
-        else:
-            categoria = await self._categoria(guild, CATEGORIA_CALLS)
-
-        usadas, atuais = set(), []
-        for i, (nome, limite) in enumerate(CALLS):
-            canal = self._call_livre(guild, nome, usadas) or self._call_livre(guild, NOMES_ANTIGOS_CALLS[i], usadas)
-            if canal is None:
-                # call sem escrita de texto: ninguém manda mensagem no chat de voz
-                canal = await guild.create_voice_channel(
-                    nome, category=categoria, user_limit=limite,
-                    overwrites={guild.default_role: discord.PermissionOverwrite(send_messages=False)})
-            else:
-                mudancas = {}
-                if canal.name != nome or canal.user_limit != limite:
-                    mudancas.update(name=nome, user_limit=limite)
-                if canal.permissions_for(guild.default_role).send_messages:
-                    existente = canal.overwrites.get(guild.default_role)
-                    allow, deny = existente.pair() if existente else \
-                        (discord.Permissions.none(), discord.Permissions.none())
-                    perm = discord.PermissionOverwrite.from_pair(
-                        allow, deny | discord.Permissions(send_messages=True))
-                    mudancas["overwrites"] = {**canal.overwrites, guild.default_role: perm}
-                if mudancas:
-                    await canal.edit(**mudancas)
-            usadas.add(canal.id)
-            atuais.append(canal)
-
-        for canal in list(guild.voice_channels):
-            if canal.id not in usadas and chave(canal.name) in POSICOES_DAS_CALLS:
-                await canal.delete()
-
-        # ordem na categoria atual das calls, num pedido só: mover uma a uma leria o
-        # cache ainda não atualizado da jogada anterior e desfaria a ordem; as outras
-        # calls dessa categoria vão pro fim. Call em outra categoria fica onde está.
-        da_categoria = [c for c in atuais if c.category_id == (categoria.id if categoria else None)]
-        extras = [c for c in guild.voice_channels
-                  if c.category_id == (categoria.id if categoria else None) and c.id not in usadas]
-        extras.sort(key=lambda c: (c.position, c.id))
-        ordem = [*da_categoria, *extras]
-        atual_ordem = [c.id for c in sorted(
-            (c for c in guild.voice_channels if c.category_id == (categoria.id if categoria else None)),
-            key=lambda c: (c.position, c.id))]
-        if atual_ordem != [c.id for c in ordem]:
-            payload = [{"id": c.id, "position": i} for i, c in enumerate(ordem)]
-            await self.http.bulk_channel_update(guild.id, payload)
 
     # ---------- mensagens ----------
 
