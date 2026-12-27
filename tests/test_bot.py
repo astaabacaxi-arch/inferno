@@ -633,6 +633,29 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.satan.on_raw_message_edit(SimpleNamespace(message=editada))
         editada.delete.assert_awaited_once()
 
+    async def test_admin_e_dono_ficam_isentos_das_regras(self):
+        self.montar()
+        # administrador: nem link nem flood dele é apagado pelas regras do bot
+        admin = self.msg("https://a.com")
+        admin.author.guild_permissions = discord.Permissions(administrator=True)
+        await self.satan.on_message(admin)
+        admin.delete.assert_not_awaited()
+        for _ in range(6):
+            repetida = self.msg("lixo " * 40)
+            repetida.author.guild_permissions = discord.Permissions(administrator=True)
+            await self.satan.on_message(repetida)
+            repetida.delete.assert_not_awaited()
+        # dono do servidor: isento mesmo sem o cargo de administrador no papel
+        dono = self.msg("https://b.com")
+        dono.author.id = self.guild.owner_id
+        dono.author.guild_permissions = discord.Permissions.none()
+        await self.satan.on_message(dono)
+        dono.delete.assert_not_awaited()
+        # membro normal, na mesma mensagem: continua apagando
+        normal = self.msg("https://c.com")
+        await self.satan.on_message(normal)
+        normal.delete.assert_awaited_once()
+
     async def test_mencoes_em_massa_em_mensagens_edicoes_e_encaminhamentos(self):
         self.montar()
         mencoes = " ".join(f"<@{100000000000000000 + i}>" for i in range(6))

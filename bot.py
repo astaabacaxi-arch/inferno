@@ -394,9 +394,19 @@ class Satan(discord.Client):
     async def on_raw_message_edit(self, evento):
         await self.filtrar(evento.message, nova=False)
 
+    @staticmethod
+    def _isento(msg):
+        """Dono do servidor e quem tem o cargo Administrador ficam fora das regras do bot."""
+        if msg.author.id == msg.guild.owner_id:
+            return True
+        permissoes = getattr(msg.author, "guild_permissions", None)
+        return permissoes is not None and permissoes.administrator is True
+
     async def filtrar(self, msg, *, nova):
         """Apaga a mensagem se ela fura alguma regra; devolve se furou."""
         if msg.author.bot or msg.guild is None or msg.guild != self.servidor() or msg.is_system():
+            return False
+        if self._isento(msg):  # regra do bot é pra membro normal; admin/dono falam livre
             return False
         # mensagem encaminhada traz o texto no snapshot, não no content
         texto = "\n".join(filter(None, [msg.content, *(s.content for s in msg.message_snapshots)]))
