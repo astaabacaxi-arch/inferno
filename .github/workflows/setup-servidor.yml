@@ -7,6 +7,15 @@ on:
         description: só listar os canais atuais, sem mudar nada
         type: boolean
         default: false
+      listar_servidores:
+        description: listar ID, membros e canais de todos os servidores do bot, sem mudar nada
+        type: boolean
+        default: false
+      guild_id:
+        description: ID exato do servidor alvo (útil com vários servidores com o mesmo nome)
+        type: string
+        required: false
+        default: ''
       limpar:
         description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abismo/001-010)
         type: boolean
@@ -39,7 +48,9 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           LISTAR: ${{ inputs.listar && '--listar' || '' }}
+          LISTAR_SERVIDORES: ${{ inputs.listar_servidores && '--listar-servidores' || '' }}
+          GUILD_ID: ${{ inputs.guild_id }}
           LIMPAR: ${{ inputs.limpar && '--limpar' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $LISTAR $LIMPAR $PALAVRAS --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --apagar="$APAGAR"

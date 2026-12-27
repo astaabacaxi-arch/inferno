@@ -5,12 +5,16 @@ as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplic
 Só apaga o canal de texto ou de voz citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
-Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-o inferno, o confessionário, o bump e as calls 001..010, nas categorias onde já estão.
+Com --listar só mostra os canais atuais. Com --listar-servidores mostra os servidores do bot,
+com ID, contagem de membros e canais, sem mudar nada. Com --guild-id ID escolhe o servidor alvo
+exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --limpar apaga
+tudo que não foi pedido e deixa só o inferno, o confessionário, o bump e as calls 001..010,
+nas categorias onde já estão.
 Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
 O bot.py cuida do painel, do confessionário e das calls.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--listar-servidores] [--guild-id ID]
+       [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -86,6 +90,22 @@ def avisar(texto):
     print(f"::notice::{texto}")  # aparece no resumo da run
 
 
+def listar_servidores(guilds):
+    """Lista somente metadados públicos do bot, sem alterar nenhum servidor."""
+    for guild in guilds:
+        detalhes = api("GET", f"/guilds/{guild['id']}")
+        canais = api("GET", f"/guilds/{guild['id']}/channels")
+        membros = detalhes.get(
+            "member_count",
+            guild.get("member_count", guild.get("approx_member_count", "desconhecido")),
+        )
+        nomes = ", ".join(f"{c['name']} (tipo {c['type']})" for c in canais) or "nenhum"
+        avisar(
+            f"servidor: {guild['name']} (id {guild['id']}); membros: {membros}; "
+            f"canais: {len(canais)} [{nomes}]"
+        )
+
+
 def termos_do_repositorio():
     """Tudo o que já passou por palavras/. O que está no Discord e não está aqui foi alguém que pôs à mão."""
     log = subprocess.run(["git", "log", "-p", "--format=", "--", "palavras"],
@@ -123,6 +143,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apagar", default="", help="canais (texto ou voz) a apagar, separados por vírgula")
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
+    parser.add_argument("--listar-servidores", action="store_true",
+                        help="listar ID, membros e canais de todos os servidores do bot, sem mudar nada")
+    parser.add_argument("--guild-id", default="", help="ID exato do servidor alvo")
     parser.add_argument("--limpar", action="store_true",
                         help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
@@ -131,10 +154,18 @@ def main():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
     guilds = api("GET", "/users/@me/guilds")
-    alvos = [g for g in guilds if chave(SERVIDOR) in chave(g["name"])]
-    if len(alvos) != 1:
-        nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
-        sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
+    if opcoes.listar_servidores:
+        listar_servidores(guilds)
+        return
+    if opcoes.guild_id.strip():
+        alvos = [g for g in guilds if str(g["id"]) == opcoes.guild_id.strip()]
+        if len(alvos) != 1:
+            sys.exit(f"ERRO: o servidor com ID {opcoes.guild_id.strip()} não foi encontrado.")
+    else:
+        alvos = [g for g in guilds if chave(SERVIDOR) in chave(g["name"])]
+        if len(alvos) != 1:
+            nomes = ", ".join(f"{g['name']} (id {g['id']})" for g in guilds) or "nenhum"
+            sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}" ou informe --guild-id. O bot está em: {nomes}')
     guild = alvos[0]["id"]
     if opcoes.palavras:
         return atualizar_palavras(guild)

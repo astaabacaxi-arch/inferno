@@ -87,6 +87,32 @@ class ApiFalsa:
         return em_ordem
 
 
+class ApiMultiFalsa:
+    """Dois servidores com o mesmo nome, para testar a seleção pelo ID."""
+
+    def __init__(self):
+        self.chamadas = []
+        self.guilds = [{"id": "1", "name": "inferno"}, {"id": "2", "name": "inferno"}]
+        self.canais = {"1": [canal(10, "inferno", 0, 0)], "2": []}
+
+    def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
+        self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
+        if rota == "/users/@me/guilds":
+            return copy.deepcopy(self.guilds)
+        if metodo == "GET" and rota.startswith("/guilds/"):
+            partes = rota.split("/")
+            guild_id = partes[2]
+            if len(partes) == 3:
+                return {
+                    "id": guild_id,
+                    "member_count": 50 if guild_id == "1" else 2,
+                    "roles": [{"id": guild_id, "permissions": "0"}],
+                }
+            if len(partes) == 4 and partes[3] == "channels":
+                return copy.deepcopy(self.canais[guild_id])
+        raise AssertionError((metodo, rota))
+
+
 class RespostaFalsa:
     def __init__(self, corpo):
         self.corpo = corpo
@@ -122,6 +148,27 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiFalsa(antes)
         self.rodar(api, "--listar")
         self.assertEqual(api.canais, antes)
+        self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_listar_servidores_identifica_os_dois_sem_alterar_nada(self):
+        api = ApiMultiFalsa()
+        saida = io.StringIO()
+        with patch("builtins.print", saida.write):
+            self.rodar(api, "--listar-servidores")
+        texto = saida.getvalue()
+        self.assertIn("servidor: inferno (id 1); membros: 50; canais: 1", texto)
+        self.assertIn("servidor: inferno (id 2); membros: 2; canais: 0 [nenhum]", texto)
+        self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_guild_id_escolhe_o_servidor_correto_quando_os_nomes_se_repetem(self):
+        api = ApiMultiFalsa()
+        saida = io.StringIO()
+        with patch("builtins.print", saida.write):
+            self.rodar(api, "--guild-id", "2", "--listar")
+        texto = saida.getvalue()
+        self.assertIn("servidor: inferno (id 2)", texto)
+        self.assertIn(("GET", "/guilds/2/channels", None), api.chamadas)
+        self.assertNotIn(("GET", "/guilds/1/channels", None), api.chamadas)
         self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
 
     def test_listar_mostra_limite_e_permissoes_das_calls(self):
