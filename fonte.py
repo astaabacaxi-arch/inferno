@@ -1,4 +1,4 @@
-"""Nomes em letras e números normais.
+"""Nomes e números normais, e a lista das calls na ordem certa.
 
 ``normalizar``/``chave`` continuam reconhecendo nome já estilizado em outra
 família (ex.: ``𝖺𝖻𝗂𝗌𝗆𝗈``, ``𝖼𝗈𝗇𝖿𝖾𝗌𝗌𝗂𝗈𝗇𝖺́𝗋𝗂𝗈`` ou ``𝟢𝟣𝟢``) pra achar canal
@@ -31,6 +31,7 @@ for _ini in (0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6):  # bold, double-struc
 SERVIDOR = "inferno"
 INFERNO = "inferno"  # canal #inferno do painel (mesma palavra do servidor)
 SUBMUNDO = "submundo"
+CATEGORIA_CALLS = "abismo"
 CONFESSIONARIO = "confessionário"
 
 
@@ -51,4 +52,22 @@ def chave(texto):
 NOME_SERVIDOR = SERVIDOR
 NOME_INFERNO = INFERNO
 NOME_SUBMUNDO = SUBMUNDO
+NOME_ABATEDOURO = CATEGORIA_CALLS
 NOME_CONFESSIONARIO = CONFESSIONARIO
+
+# (nome, limite de pessoas; 0 = aberta pra todo mundo), na ordem da categoria:
+# a 001 é a call que todo mundo pode entrar, a 002 aceita 2, e assim até a 010 com 10.
+CALLS = [(f"{i:03d}", 0 if i == 1 else i) for i in range(1, 11)]
+# nome que a call de cada posição tinha antes, na mesma ordem (None = não existia):
+# reaproveitar esse canal evita perder quem estiver nele e evita duplicar.
+NOMES_ANTIGOS_CALLS = [
+    None, "sangria", "profanação", "carnificina", "sacrifício",
+    "possessão", "esfolamento", None, "matadouro", None,
+]
+CALLS_ANTIGAS = {chave(antigo): nome for antigo, (nome, _) in zip(NOMES_ANTIGOS_CALLS, CALLS) if antigo}
+# nome (novo ou antigo) da call -> posição dela na categoria
+POSICOES_DAS_CALLS = {
+    chave(nome): i
+    for i, ((nome, _), antigo) in enumerate(zip(CALLS, NOMES_ANTIGOS_CALLS))
+    for nome in (nome, antigo) if nome
+}

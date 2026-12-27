@@ -159,13 +159,14 @@ class SetupServidorTests(unittest.TestCase):
         api = ApiFalsa(canais)
         self.rodar(api, "--limpar")
         nomes = sorted(c["name"] for c in api.canais)
-        # sepulcro vira submundo em letras normais (renomeação histórica); voz nenhuma fica
-        self.assertEqual(nomes, sorted(["submundo", "inferno",
-                                        fonte.NOME_CONFESSIONARIO, "bump"]))
+        # sepulcro vira submundo em letras normais (renomeação histórica); abatedouro fica como está no servidor
+        self.assertEqual(nomes, sorted(["submundo", "abatedouro", "inferno",
+                                        fonte.NOME_CONFESSIONARIO, "bump"]
+                                       + [n for n, _ in fonte.CALLS]))
         inferno = next(c for c in api.canais if c["name"] == "inferno")
         self.assertEqual(inferno["id"], "15")  # o mesmo canal, não um recriado
         self.assertEqual(inferno["parent_id"], "10")  # primeira categoria
-        self.assertEqual([c for c in api.canais if c["type"] == 2], [])  # toda call foi apagada
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
 
     def test_bump_eh_recriado_e_nunca_apagado(self):
         # antigas() não tem bump: a run normal recria em letras normais, na categoria do confessionário
@@ -234,19 +235,20 @@ class SetupServidorTests(unittest.TestCase):
         self.assertEqual(por_id["60"]["name"], "bump")
         self.assertEqual(por_id["61"]["name"], "inferno")
         self.assertEqual(por_id["62"]["name"], "001")  # número volta pro normal, sem duplicar a call
-        tematicas = {"sangria", "profanação", "carnificina", "sacrifício", "possessão", "esfolamento", "matadouro"}
-        self.assertEqual({c["name"] for c in api.vozes() if c["id"] != "62"}, tematicas)
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})  # números normais, dígitos estilizados fora
         self.assertTrue(all(c["parent_id"] == "12" for c in api.vozes()))
 
-    def test_limpar_apaga_todas_as_calls_e_a_categoria_delas(self):
+    def test_limpar_respeita_categoria_trocada_pelo_dono(self):
         canais = antigas()
         for canal in canais:
             if canal["id"] == "12":
-                canal["name"] = "conclave"  # categoria das calls com o nome que o dono deu
+                canal["name"] = "conclave"  # o dono trocou o nome da categoria das calls
         api = ApiFalsa(canais)
         self.rodar(api, "--limpar")
-        self.assertEqual([c for c in api.canais if c["type"] == 2], [])  # voz nenhuma fica
-        self.assertNotIn("12", {c["id"] for c in api.canais})  # categoria vazia das calls também sai
+        por_id = {c["id"]: c for c in api.canais}
+        self.assertEqual(por_id["12"]["name"], "conclave")  # não renomeia de volta
+        self.assertEqual({c["name"] for c in api.vozes()}, {n for n, _ in fonte.CALLS})
+        self.assertTrue(all(c["parent_id"] == "12" for c in api.vozes()))  # calls não mudam de categoria
         self.assertFalse(any(fonte.chave(c["name"]) == "abatedouro" for c in api.canais))
 
     def test_limpar_tolera_canal_irremovivel_e_mantem_inferno(self):
@@ -262,17 +264,28 @@ class SetupServidorTests(unittest.TestCase):
                 patch.object(sys, "argv", ["setup_servidor.py", *args]):
             setup.main()
 
-    def test_run_normal_nao_mexe_nas_calls(self):
+    def conferir_calls(self, api):
+        vozes = api.vozes()
+        self.assertEqual([c["name"] for c in vozes], [n for n, _ in fonte.CALLS])
+        self.assertEqual({c["name"]: c["user_limit"] for c in vozes}, dict(fonte.CALLS))
+        self.assertEqual([c["position"] for c in vozes], list(range(10)))
+        self.assertTrue(all(c.get("parent_id") == "12" for c in vozes))
+        for c in vozes:  # ninguém escreve texto nas calls
+            todos = next(o for o in c["permission_overwrites"] if o["id"] == "1" and o["type"] == 0)
+            self.assertTrue(int(todos["deny"]) & (1 << 11), c["name"])
+
+    def test_antigas_viram_001_a_010_na_hora(self):
         api = ApiFalsa(antigas())
         self.rodar(api)
+        self.conferir_calls(api)
+        # reaproveitou: a sangria (id 20) virou a 002, a matadouro (id 26) a 009
         por_id = {c["id"]: c for c in api.canais}
-        # as calls existentes ficam como estão: nenhuma criada, apagada ou renomeada pra numerada
-        self.assertEqual({c["id"] for c in api.vozes()}, {str(i) for i in range(20, 27)})
-        self.assertEqual(por_id["20"]["name"], "sangria")
-        self.assertEqual(por_id["26"]["name"], "matadouro")
+        self.assertEqual(por_id["20"]["name"], "002")
+        self.assertEqual(por_id["26"]["name"], "009")
         self.assertEqual(por_id["10"]["name"], "submundo")  # RENOMEAR histórica, em letras normais
         self.assertEqual(por_id["11"]["name"], fonte.NOME_CONFESSIONARIO)
         self.assertEqual(api.nome_servidor, "inferno")
+        self.assertTrue(any(m == "PATCH" and r == "/guilds/1/channels" for m, r, _ in api.chamadas))
 
     def test_rodar_de_novo_nao_mexe_em_nada(self):
         api = ApiFalsa(antigas())
@@ -287,12 +300,11 @@ class SetupServidorTests(unittest.TestCase):
             self.rodar(api, "--simular")
         self.assertEqual(api.chamadas, [])
 
-    def test_do_zero_cria_textos_mas_nenhuma_call(self):
-        api = ApiFalsa([canal(10, "submundo", 4, 0), canal(12, "abatedouro", 4, 1)])
+    def test_do_zero_cria_as_10(self):
+        api = ApiFalsa([canal(10, "submundo", 4, 0), canal(12, "abismo", 4, 1)])
         self.rodar(api)
-        self.assertEqual([c for c in api.canais if c["type"] == 2], [])  # voz não é criada
-        nomes = {c["name"] for c in api.canais if c["type"] == 0}
-        self.assertEqual(nomes, {"inferno", "confessionário", "bump"})
+        self.conferir_calls(api)
+
 
 if __name__ == "__main__":
     unittest.main()

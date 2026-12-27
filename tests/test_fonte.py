@@ -5,10 +5,18 @@ import fonte
 
 
 class FonteTests(unittest.TestCase):
+    def test_calls_comecam_pela_aberta_e_vao_ate_10(self):
+        self.assertEqual(
+            [nome for nome, _ in fonte.CALLS],
+            ["001", "002", "003", "004", "005", "006", "007", "008", "009", "010"],
+        )
+        self.assertEqual([limite for _, limite in fonte.CALLS], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
     def test_nomes_em_letras_normais(self):
         self.assertEqual(fonte.NOME_SERVIDOR, "inferno")
         self.assertEqual(fonte.NOME_INFERNO, "inferno")
         self.assertEqual(fonte.NOME_SUBMUNDO, "submundo")
+        self.assertEqual(fonte.NOME_ABATEDOURO, "abismo")
         self.assertEqual(fonte.NOME_CONFESSIONARIO, "confessionário")
 
     def test_normalizar_volta_as_letras_ao_normal_sem_trocar_a_palavra(self):
@@ -25,6 +33,16 @@ class FonteTests(unittest.TestCase):
         for nome in ("confessionário", "confessionario", "𝖼𝗈𝗇𝖿𝖾𝗌𝗌𝗂𝗈𝗇𝖺́𝗋𝗂𝗈"):
             self.assertEqual(fonte.chave(nome), "confessionario")
         self.assertEqual(fonte.chave("𝟢𝟣𝟢"), fonte.chave("010"))
+
+    def test_call_antiga_vira_a_numerada_da_propria_posicao(self):
+        self.assertEqual(fonte.CALLS_ANTIGAS, {
+            fonte.chave(nome): f"{i:03d}"
+            for i, nome in [(2, "sangria"), (3, "profanação"), (4, "carnificina"), (5, "sacrifício"),
+                            (6, "possessão"), (7, "esfolamento"), (9, "matadouro")]
+        })
+        self.assertEqual(fonte.POSICOES_DAS_CALLS[fonte.chave("matadouro")],
+                         fonte.POSICOES_DAS_CALLS[fonte.chave("𝟢𝟢𝟫")])
+
 
 if __name__ == "__main__":
     unittest.main()
