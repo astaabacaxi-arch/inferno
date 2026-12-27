@@ -174,10 +174,11 @@ def main():
                                                    c.get("position", 0), c["id"])):
             pai = por_id.get(canal.get("parent_id") or "", "")
             partes.append(f"{rotulo.get(canal['type'], canal['type'])}:{canal['name']}"
-                          + (f"({pai})" if pai else "") + detalhe(canal))
+                          + (f"({pai})" if pai else "") + detalhe(canal) + f"#{canal['id']}")
         return ", ".join(partes)
 
     if opcoes.listar:
+        avisar(f"servidor: {SERVIDOR} (id {guild})")
         avisar(f"canais ({len(existentes)}): {texto_dos_canais(existentes)}")
         # permissão base do @everyone: se CONECTAR estiver desligado aqui, nenhuma call entra,
         # nem call nova — e overwrite nenhum das calls estava negando conectar
