@@ -7,6 +7,24 @@ on:
         description: só listar os canais atuais, sem mudar nada
         type: boolean
         default: false
+      listar_servidores:
+        description: listar ID, membros e canais de todos os servidores do bot, sem mudar nada
+        type: boolean
+        default: false
+      verificar:
+        description: conferir painel, AutoMod, permissões do bot e das calls, sem mudar nada
+        type: boolean
+        default: false
+      guild_id:
+        description: ID exato do servidor alvo (útil com vários servidores com o mesmo nome)
+        type: string
+        required: false
+        default: ''
+      sair_do_servidor:
+        description: ID exato do servidor do qual o bot deve sair
+        type: string
+        required: false
+        default: ''
       limpar:
         description: apagar tudo que não foi pedido (fica só submundo/#inferno/#confessionário/#bump e abismo/001-010)
         type: boolean
@@ -16,7 +34,7 @@ on:
         type: boolean
         default: false
       apagar:
-        description: canais (texto ou voz) a apagar, separados por vírgula (vazio = criar os que faltam)
+        description: canais (texto, voz ou categoria) a apagar, separados por vírgula (vazio = criar os que faltam)
         type: string
         default: ''
 
@@ -39,7 +57,11 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           LISTAR: ${{ inputs.listar && '--listar' || '' }}
+          LISTAR_SERVIDORES: ${{ inputs.listar_servidores && '--listar-servidores' || '' }}
+          VERIFICAR: ${{ inputs.verificar && '--verificar' || '' }}
+          GUILD_ID: ${{ inputs.guild_id }}
+          SAIR_DO_SERVIDOR: ${{ inputs.sair_do_servidor }}
           LIMPAR: ${{ inputs.limpar && '--limpar' || '' }}
           PALAVRAS: ${{ inputs.palavras && '--palavras' || '' }}
           APAGAR: ${{ inputs.apagar }}
-        run: python3 scripts/setup_servidor.py $LISTAR $LIMPAR $PALAVRAS --apagar="$APAGAR"
+        run: python3 scripts/setup_servidor.py $LISTAR $LISTAR_SERVIDORES $VERIFICAR $LIMPAR $PALAVRAS --guild-id="$GUILD_ID" --sair-do-servidor="$SAIR_DO_SERVIDOR" --apagar="$APAGAR"

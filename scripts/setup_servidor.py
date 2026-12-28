@@ -2,15 +2,21 @@
 
 Só cria o que falta, acerta nome/limite/ordem do que já existe (as calls 001..010 reaproveitam
 as antigas sangria, profanação…), deixa todos os nomes em minúsculo e aplica RENOMEAR.
-Só apaga o canal de texto ou de voz citado pelo nome em --apagar, e nesse caso não cria nada.
+Só apaga o canal de texto, de voz ou categoria citado pelo nome em --apagar, e nesse caso não cria nada.
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
-Com --listar só mostra os canais atuais. Com --limpar apaga tudo que não foi pedido e deixa só
-o inferno, o confessionário, o bump e as calls 001..010, nas categorias onde já estão.
+Com --listar só mostra os canais atuais. Com --listar-servidores mostra os servidores do bot,
+com ID, contagem de membros e canais, sem mudar nada. Com --verificar confere painel, AutoMod,
+permissões do bot e permissões das calls. Com --guild-id ID escolhe o servidor alvo
+exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --sair-do-servidor ID
+remove o bot somente daquele servidor. Com --limpar apaga
+tudo que não foi pedido e deixa só o inferno, o confessionário, o bump e as calls 001..010,
+nas categorias onde já estão.
 Letras e números dos nomes sempre normais; o #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros — o bot.py publica o painel nele.
 O bot.py cuida do painel, do confessionário e das calls.
-Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--limpar] [--palavras] [--apagar nome,nome]
+Uso: DISCORD_TOKEN=... python scripts/setup_servidor.py [--listar] [--listar-servidores] [--verificar]
+       [--guild-id ID] [--sair-do-servidor ID] [--limpar] [--palavras] [--apagar nome,nome]
 """
 import argparse
 import json
@@ -55,7 +61,7 @@ def api(metodo, rota, corpo=None, ignorar_erro=False):
     req = urllib.request.Request(
         API + rota,
         method=metodo,
-        data=json.dumps(corpo).encode() if corpo else None,
+        data=json.dumps(corpo).encode() if corpo is not None else None,
         headers={
             "Authorization": "Bot " + os.environ["DISCORD_TOKEN"].strip(),
             "Content-Type": "application/json",
@@ -84,6 +90,59 @@ def api(metodo, rota, corpo=None, ignorar_erro=False):
 
 def avisar(texto):
     print(f"::notice::{texto}")  # aparece no resumo da run
+
+
+def listar_servidores(guilds):
+    """Lista somente metadados públicos do bot, sem alterar nenhum servidor."""
+    for guild in guilds:
+        detalhes = api("GET", f"/guilds/{guild['id']}")
+        canais = api("GET", f"/guilds/{guild['id']}/channels")
+        membros = detalhes.get(
+            "member_count",
+            guild.get("member_count", guild.get("approx_member_count", "desconhecido")),
+        )
+        nomes = ", ".join(f"{c['name']} (tipo {c['type']})" for c in canais) or "nenhum"
+        avisar(
+            f"servidor: {guild['name']} (id {guild['id']}); membros: {membros}; "
+            f"canais: {len(canais)} [{nomes}]"
+        )
+
+
+def verificar_servidor(guild, canais):
+    """Confere painel, AutoMod, permissões e calls sem imprimir o conteúdo das mensagens."""
+    eu = api("GET", "/users/@me")["id"]
+    guild_atual = next((g for g in api("GET", "/users/@me/guilds") if str(g["id"]) == str(guild)), {})
+    permissoes = int(guild_atual.get("permissions") or 0)
+    avisar(
+        f"Permissões do bot: moderate_members={'sim' if permissoes & (1 << 40) else 'não'}; "
+        f"administrator={'sim' if permissoes & (1 << 3) else 'não'}"
+    )
+    regras = api("GET", f"/guilds/{guild}/auto-moderation/rules")
+    resumo = []
+    for regra in sorted(regras, key=lambda r: int(r["id"])):
+        acoes = ",".join(str(a["type"]) for a in regra.get("actions", [])) or "nenhuma"
+        estado = "ligada" if regra.get("enabled") else "desligada"
+        resumo.append(f"{regra['name']}[tipo {regra['trigger_type']}, {estado}, ações {acoes}]")
+    avisar(f"AutoMod ({len(regras)}): " + ("; ".join(resumo) or "nenhuma"))
+
+    painel = next((c for c in canais if c["type"] == TEXTO and chave(c["name"]) == chave(PAINEL)), None)
+    if painel is None:
+        avisar("Painel: canal #inferno não encontrado")
+    else:
+        mensagens = api("GET", f"/channels/{painel['id']}/messages?limit=20")
+        proprias = [m for m in mensagens if m.get("author", {}).get("id") == eu]
+        componentes = sum(len(m.get("components") or []) for m in proprias)
+        avisar(f"Painel: {len(proprias)} mensagem(ns) do bot e {componentes} componente(s) nos 20 últimos")
+
+    nomes_calls = {chave(nome) for nome, _ in CALLS}
+    calls = [c for c in canais if c["type"] == VOZ and chave(c["name"]) in nomes_calls]
+    bloqueadas = 0
+    for call in calls:
+        everyone = next((o for o in call.get("permission_overwrites") or []
+                         if o.get("type") == 0 and str(o.get("id")) == str(guild)), None)
+        if everyone is not None and int(everyone.get("deny") or 0) & (1 << 11):
+            bloqueadas += 1
+    avisar(f"Calls: {bloqueadas}/{len(calls)} com texto negado para @everyone")
 
 
 def termos_do_repositorio():
@@ -121,8 +180,15 @@ def atualizar_palavras(guild):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apagar", default="", help="canais (texto ou voz) a apagar, separados por vírgula")
+    parser.add_argument("--apagar", default="", help="canais (texto, voz ou categoria) a apagar, separados por vírgula")
     parser.add_argument("--listar", action="store_true", help="só listar os canais atuais, sem mudar nada")
+    parser.add_argument("--listar-servidores", action="store_true",
+                        help="listar ID, membros e canais de todos os servidores do bot, sem mudar nada")
+    parser.add_argument("--verificar", action="store_true",
+                        help="conferir painel, AutoMod, permissões do bot e das calls sem mudar nada")
+    parser.add_argument("--guild-id", default="", help="ID exato do servidor alvo")
+    parser.add_argument("--sair-do-servidor", default="",
+                        help="ID exato do servidor do qual o bot deve sair")
     parser.add_argument("--limpar", action="store_true",
                         help="apagar tudo que não foi pedido e deixar só o que o topo deste arquivo descreve")
     parser.add_argument("--palavras", action="store_true", help="atualizar as regras do AutoMod")
@@ -131,14 +197,32 @@ def main():
         sys.exit("ERRO: secret DISCORD_TOKEN não configurado")
 
     guilds = api("GET", "/users/@me/guilds")
-    alvos = [g for g in guilds if chave(SERVIDOR) in chave(g["name"])]
-    if len(alvos) != 1:
-        nomes = ", ".join(g["name"] for g in guilds) or "nenhum"
-        sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}". O bot está em: {nomes}')
+    if opcoes.sair_do_servidor.strip():
+        sair_id = opcoes.sair_do_servidor.strip()
+        if sair_id not in {str(g["id"]) for g in guilds}:
+            sys.exit(f"ERRO: o bot não está no servidor com ID {sair_id}.")
+        api("DELETE", f"/users/@me/guilds/{sair_id}", {})
+        avisar(f"bot saiu do servidor (id {sair_id})")
+        return
+    if opcoes.listar_servidores:
+        listar_servidores(guilds)
+        return
+    if opcoes.guild_id.strip():
+        alvos = [g for g in guilds if str(g["id"]) == opcoes.guild_id.strip()]
+        if len(alvos) != 1:
+            sys.exit(f"ERRO: o servidor com ID {opcoes.guild_id.strip()} não foi encontrado.")
+    else:
+        alvos = [g for g in guilds if chave(SERVIDOR) in chave(g["name"])]
+        if len(alvos) != 1:
+            nomes = ", ".join(f"{g['name']} (id {g['id']})" for g in guilds) or "nenhum"
+            sys.exit(f'ERRO: esperava 1 servidor "{SERVIDOR}" ou informe --guild-id. O bot está em: {nomes}')
     guild = alvos[0]["id"]
     if opcoes.palavras:
         return atualizar_palavras(guild)
     existentes = api("GET", f"/guilds/{guild}/channels")
+    if opcoes.verificar:
+        verificar_servidor(guild, existentes)
+        return
 
     def texto_dos_canais(canais):
         # um aviso só: o GitHub corta os avisos de uma run em dez, então listar um por canal esconde o resto
@@ -193,15 +277,17 @@ def main():
 
     if opcoes.apagar:
         nomes = {n.strip().casefold() for n in opcoes.apagar.split(",") if n.strip()}
-        alvos = [c for c in existentes if c["type"] in (TEXTO, VOZ) and c["name"].casefold() in nomes]
-        for canal in alvos:
+        alvos = [c for c in existentes
+                 if c["type"] in (TEXTO, VOZ, CATEGORIA) and c["name"].casefold() in nomes]
+        # Canais primeiro; a categoria só depois, para o Discord aceitar a remoção.
+        for canal in sorted(alvos, key=lambda c: c["type"] == CATEGORIA):
             api("DELETE", f"/channels/{canal['id']}")
         feitos = {c["name"].casefold() for c in alvos}
         avisar(f"apagado: {', '.join(c['name'] for c in alvos) or 'nada'}")
         if nomes - feitos:
             avisar(f"não encontrado: {', '.join(sorted(nomes - feitos))}")
         # as runs são públicas: só mostra os nomes pedidos, não o servidor inteiro
-        restam = [f"{'call ' if c['type'] == VOZ else ''}{c['name']}"
+        restam = [f"{'call ' if c['type'] == VOZ else 'categoria ' if c['type'] == CATEGORIA else ''}{c['name']}"
                   for c in api("GET", f"/guilds/{guild}/channels") if c["name"].casefold() in nomes]
         avisar(f"com esses nomes ainda existe: {', '.join(restam) or 'nada'}")
         return

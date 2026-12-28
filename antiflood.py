@@ -258,3 +258,51 @@ class AntiFlood:
                 fila.popleft()
             if not fila:
                 del self._canais[canal_id]
+
+
+class RepeticoesExatas:
+    """Detecta 5 mensagens idênticas do mesmo usuário em uma janela de 30 segundos."""
+
+    JANELA = 30
+    LIMITE = 5
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self._historico = {}  # (guild, usuário) -> [(quando, texto bruto, mensagem)]
+        self._proxima_limpeza = 0.0
+
+    def registrar(self, guild_id, usuario_id, texto, mensagem):
+        """Registra a mensagem e devolve todo o flood quando atingir o limite.
+
+        O gatilho compara o texto bruto, sem normalizar maiúsculas, espaços ou pontuação.
+        Quando dispara, devolve todas as mensagens do usuário desde a primeira mensagem
+        da sequência, para que nenhuma parte do flood fique para trás.
+        """
+        texto = texto or ""
+        agora = self.clock()
+        self._limpar_memoria(agora)
+        chave = (guild_id, usuario_id)
+        fila = self._historico.setdefault(chave, deque())
+        while fila and fila[0][0] < agora - self.JANELA:
+            fila.popleft()
+        fila.append((agora, texto, mensagem))
+        if not texto.strip():
+            return None
+        iguais = [item for item in fila if item[1] == texto]
+        if len(iguais) < self.LIMITE:
+            return None
+        inicio = iguais[0][0]
+        flood = [m for quando, _, m in fila if quando >= inicio]
+        # Evita que a próxima mensagem dispare outro mute antes do Discord processar o timeout.
+        del self._historico[chave]
+        return flood
+
+    def _limpar_memoria(self, agora):
+        if agora < self._proxima_limpeza:
+            return
+        for chave, fila in list(self._historico.items()):
+            while fila and fila[0][0] < agora - self.JANELA:
+                fila.popleft()
+            if not fila:
+                del self._historico[chave]
+        self._proxima_limpeza = agora + 60

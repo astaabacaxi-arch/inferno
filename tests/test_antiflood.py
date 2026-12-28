@@ -1,6 +1,6 @@
 import unittest
 
-from antiflood import AntiFlood, assinatura, em_loop
+from antiflood import AntiFlood, RepeticoesExatas, assinatura, em_loop
 
 
 class AssinaturaTests(unittest.TestCase):
@@ -149,6 +149,80 @@ class AntiFloodTests(unittest.TestCase):
         self.msg(usuario=2, passo=700)
         self.assertNotIn(1, self.filtro._usuarios)
         self.assertNotIn((1, "lixo"), self.filtro._grupos)
+
+
+class RepeticoesExatasTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.filtro = RepeticoesExatas(clock=lambda: self.now)
+
+    def registrar(self, texto, mensagem, *, usuario=1, guild=1):
+        return self.filtro.registrar(guild, usuario, texto, mensagem)
+
+    def test_cinco_textos_exatos_em_30_segundos_devolve_todas(self):
+        mensagens = [object() for _ in range(5)]
+        resultados = []
+        for i, mensagem in enumerate(mensagens):
+            self.now = i * 5
+            resultados.append(self.registrar("mesmo texto", mensagem))
+        self.assertEqual(resultados[:4], [None] * 4)
+        self.assertEqual(resultados[4], mensagens)
+
+    def test_texto_e_comparado_sem_normalizar(self):
+        mensagens = [object() for _ in range(5)]
+        for i, texto in enumerate(("Texto", "texto", "Texto ", "Texto!", "Texto")):
+            self.now = i
+            self.assertIsNone(self.registrar(texto, mensagens[i]))
+        # “Texto” aparece duas vezes; as demais variantes não são o mesmo texto.
+        self.assertEqual(len({item[1] for item in self.filtro._historico[(1, 1)]}), 4)
+
+    def test_janela_expira_e_so_as_mensagens_dentro_do_limite_sao_devolvidas(self):
+        mensagens = [object() for _ in range(6)]
+        self.now = 0
+        self.assertIsNone(self.registrar("flood", mensagens[0]))
+        for i in range(1, 6):
+            self.now = 30 + i
+            resultado = self.registrar("flood", mensagens[i])
+        # A primeira mensagem ficou de fora; as cinco seguintes formam o flood.
+        self.assertEqual(resultado, mensagens[1:])
+
+    def test_usuarios_e_servidores_sao_independentes(self):
+        mensagens = [object() for _ in range(6)]
+        for i in range(4):
+            self.now = i
+            self.assertIsNone(self.registrar("mesmo", mensagens[i]))
+        self.now = 4
+        self.assertIsNone(self.registrar("mesmo", mensagens[4], usuario=2))
+        self.now = 5
+        self.assertIsNone(self.registrar("mesmo", mensagens[5], guild=2))
+        self.now = 6
+        resultado = self.registrar("mesmo", mensagens[5])
+        self.assertEqual(resultado, [*mensagens[:4], mensagens[5]])
+
+    def test_limpeza_inclui_mensagens_diferentes_desde_o_inicio(self):
+        textos = ("antes", "mesmo", "outro", "mesmo", "", "mesmo", "outro2", "mesmo", "mesmo")
+        mensagens = [object() for _ in textos]
+        resultados = []
+        for i, (texto, mensagem) in enumerate(zip(textos, mensagens)):
+            self.now = i
+            resultados.append(self.registrar(texto, mensagem))
+        self.assertTrue(all(resultado is None for resultado in resultados[:-1]))
+        # “antes” ficou fora; outra mensagem, vazia e as repetições entram na limpeza.
+        self.assertEqual(resultados[-1], mensagens[1:])
+
+    def test_depois_do_disparo_o_historico_e_limpo(self):
+        mensagens = [object() for _ in range(6)]
+        for i in range(5):
+            self.now = i
+            resultado = self.registrar("mesmo", mensagens[i])
+        self.assertEqual(resultado, mensagens[:5])
+        self.now = 6
+        self.assertIsNone(self.registrar("mesmo", mensagens[5]))
+
+    def test_mensagem_vazia_nao_forma_flood(self):
+        for texto in ("", "   "):
+            for _ in range(6):
+                self.assertIsNone(self.registrar(texto, object()))
 
 
 if __name__ == "__main__":

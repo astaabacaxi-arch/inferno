@@ -87,6 +87,36 @@ class ApiFalsa:
         return em_ordem
 
 
+class ApiMultiFalsa:
+    """Dois servidores com o mesmo nome, para testar a seleção pelo ID."""
+
+    def __init__(self):
+        self.chamadas = []
+        self.guilds = [{"id": "1", "name": "inferno"}, {"id": "2", "name": "inferno"}]
+        self.canais = {"1": [canal(10, "inferno", 0, 0)], "2": []}
+        self.saiu = None
+
+    def __call__(self, metodo, rota, corpo=None, ignorar_erro=False):
+        self.chamadas.append((metodo, rota, copy.deepcopy(corpo)))
+        if rota == "/users/@me/guilds":
+            return copy.deepcopy(self.guilds)
+        if metodo == "DELETE" and rota.startswith("/users/@me/guilds/"):
+            self.saiu = rota.rsplit("/", 1)[1]
+            return {}
+        if metodo == "GET" and rota.startswith("/guilds/"):
+            partes = rota.split("/")
+            guild_id = partes[2]
+            if len(partes) == 3:
+                return {
+                    "id": guild_id,
+                    "member_count": 50 if guild_id == "1" else 2,
+                    "roles": [{"id": guild_id, "permissions": "0"}],
+                }
+            if len(partes) == 4 and partes[3] == "channels":
+                return copy.deepcopy(self.canais[guild_id])
+        raise AssertionError((metodo, rota))
+
+
 class RespostaFalsa:
     def __init__(self, corpo):
         self.corpo = corpo
@@ -108,6 +138,11 @@ class SetupServidorTests(unittest.TestCase):
                     patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
                 self.assertEqual(setup.api("PATCH", "/guilds/1/channels", [{"id": "1", "position": 0}]), esperado)
 
+    def test_api_envia_json_vazio_quando_pedido(self):
+        with patch.object(setup.urllib.request, "urlopen", return_value=RespostaFalsa(b"")) as urlopen, \
+                patch.dict(os.environ, {"DISCORD_TOKEN": "x"}):
+            setup.api("DELETE", "/users/@me/guilds/1", {})
+        self.assertEqual(urlopen.call_args.args[0].data, b"{}")
 
     def test_api_ignora_erro_quando_pedido(self):
         erro = urllib.error.HTTPError("https://x", 403, "sem permissão", {}, io.BytesIO(b"{}"))
@@ -117,11 +152,70 @@ class SetupServidorTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 setup.api("DELETE", "/channels/1")
 
+    def test_verificar_confere_painel_automod_e_calls_sem_ler_conteudo(self):
+        painel = canal(20, "inferno", 0, 0, 10)
+        call = canal(21, "001", 2, 0, 11, user_limit=0,
+                     permission_overwrites=[{"id": "2", "type": 0, "allow": 0, "deny": 1 << 11}])
+        respostas = {
+            ("GET", "/users/@me"): {"id": "99"},
+            ("GET", "/users/@me/guilds"): [{"id": "2", "permissions": str((1 << 40) | (1 << 3))}],
+            ("GET", "/guilds/2/auto-moderation/rules"): [
+                {"id": "1", "name": "spam", "trigger_type": 3, "enabled": True, "actions": [{"type": 1}]},
+            ],
+            ("GET", "/channels/20/messages?limit=20"): [
+                {"author": {"id": "99"}, "components": [{}], "content": "não deve aparecer"},
+                {"author": {"id": "50"}, "components": [], "content": "mensagem de outro"},
+            ],
+        }
+        chamadas = []
+
+        def api(metodo, rota, corpo=None, ignorar_erro=False):
+            chamadas.append((metodo, rota))
+            return respostas[(metodo, rota)]
+
+        saida = io.StringIO()
+        with patch.object(setup, "api", api), patch("builtins.print", saida.write):
+            setup.verificar_servidor("2", [painel, call])
+        texto = saida.getvalue()
+        self.assertIn("AutoMod (1)", texto)
+        self.assertIn("moderate_members=sim", texto)
+        self.assertIn("Painel: 1 mensagem(ns) do bot e 1 componente(s)", texto)
+        self.assertIn("Calls: 1/1 com texto negado para @everyone", texto)
+        self.assertNotIn("não deve aparecer", texto)
+        self.assertTrue(all(m == "GET" for m, _ in chamadas))
+
     def test_listar_nao_mexe_em_nada(self):
         antes = antigas()
         api = ApiFalsa(antes)
         self.rodar(api, "--listar")
         self.assertEqual(api.canais, antes)
+        self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_listar_servidores_identifica_os_dois_sem_alterar_nada(self):
+        api = ApiMultiFalsa()
+        saida = io.StringIO()
+        with patch("builtins.print", saida.write):
+            self.rodar(api, "--listar-servidores")
+        texto = saida.getvalue()
+        self.assertIn("servidor: inferno (id 1); membros: 50; canais: 1", texto)
+        self.assertIn("servidor: inferno (id 2); membros: 2; canais: 0 [nenhum]", texto)
+        self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
+
+    def test_sair_do_servidor_usa_o_id_exato(self):
+        api = ApiMultiFalsa()
+        self.rodar(api, "--sair-do-servidor", "1")
+        self.assertEqual(api.saiu, "1")
+        self.assertEqual(api.chamadas[-1], ("DELETE", "/users/@me/guilds/1", {}))
+
+    def test_guild_id_escolhe_o_servidor_correto_quando_os_nomes_se_repetem(self):
+        api = ApiMultiFalsa()
+        saida = io.StringIO()
+        with patch("builtins.print", saida.write):
+            self.rodar(api, "--guild-id", "2", "--listar")
+        texto = saida.getvalue()
+        self.assertIn("servidor: inferno (id 2)", texto)
+        self.assertIn(("GET", "/guilds/2/channels", None), api.chamadas)
+        self.assertNotIn(("GET", "/guilds/1/channels", None), api.chamadas)
         self.assertTrue(all(m == "GET" for m, _, _ in api.chamadas))
 
     def test_listar_mostra_limite_e_permissoes_das_calls(self):
@@ -147,6 +241,16 @@ class SetupServidorTests(unittest.TestCase):
         self.assertNotIn("sangria", nomes)  # call antiga apagada pelo nome, como canal de texto
         self.assertNotIn("confessionário", nomes)
         self.assertIn("profanação", nomes)  # as outras calls ficam
+
+    def test_apagar_remove_categoria_depois_do_canal(self):
+        api = ApiFalsa([
+            canal(10, "Canais de Texto", 4, 0),
+            canal(11, "geral", 0, 0, 10),
+        ])
+        self.rodar(api, "--apagar=Canais de Texto,geral")
+        self.assertEqual(api.canais, [])
+        deletes = [r for m, r, _ in api.chamadas if m == "DELETE"]
+        self.assertEqual(deletes, ["/channels/11", "/channels/10"])
 
     def test_limpar_deixa_so_o_que_foi_pedido(self):
         canais = antigas() + [
