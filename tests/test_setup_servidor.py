@@ -158,6 +158,7 @@ class SetupServidorTests(unittest.TestCase):
                      permission_overwrites=[{"id": "2", "type": 0, "allow": 0, "deny": 1 << 11}])
         respostas = {
             ("GET", "/users/@me"): {"id": "99"},
+            ("GET", "/users/@me/guilds"): [{"id": "2", "permissions": str((1 << 40) | (1 << 3))}],
             ("GET", "/guilds/2/auto-moderation/rules"): [
                 {"id": "1", "name": "spam", "trigger_type": 3, "enabled": True, "actions": [{"type": 1}]},
             ],
@@ -177,6 +178,7 @@ class SetupServidorTests(unittest.TestCase):
             setup.verificar_servidor("2", [painel, call])
         texto = saida.getvalue()
         self.assertIn("AutoMod (1)", texto)
+        self.assertIn("moderate_members=sim", texto)
         self.assertIn("Painel: 1 mensagem(ns) do bot e 1 componente(s)", texto)
         self.assertIn("Calls: 1/1 com texto negado para @everyone", texto)
         self.assertNotIn("não deve aparecer", texto)

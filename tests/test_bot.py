@@ -667,6 +667,57 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.satan.on_raw_message_edit(SimpleNamespace(message=editada))
         editada.delete.assert_awaited_once()
 
+    def preparar_repeticoes_exatas(self):
+        self.montar()
+        self.relogio = 1000.0
+        self.satan.repeticoes_exatas.clock = lambda: self.relogio
+        self.satan.antiflood.avaliar = Mock(return_value="")
+        autor = Mock(spec=discord.Member, id=50, bot=False)
+        autor.guild_permissions = discord.Permissions.none()
+        mensagens = []
+        for _ in range(5):
+            msg = self.msg("mesmo texto", guild=self.guild)
+            msg.author = autor
+            mensagens.append(msg)
+        return mensagens, autor
+
+    async def test_cinco_repeticoes_exatas_aplicam_mute_e_apagam_todas(self):
+        mensagens, autor = self.preparar_repeticoes_exatas()
+        for i, msg in enumerate(mensagens):
+            self.relogio += 5
+            resultado = await self.satan.filtrar(msg, nova=True)
+            if i < 4:
+                self.assertFalse(resultado)
+                msg.delete.assert_not_awaited()
+        self.assertTrue(resultado)
+        autor.timeout.assert_awaited_once_with(
+            bot.MUTE_REPETICAO_EXATA, reason=bot.MOTIVO_REPETICAO_EXATA,
+        )
+        for msg in mensagens:
+            msg.delete.assert_awaited_once()
+
+    async def test_repeticao_exata_nao_confunde_maiusculas_ou_espacos(self):
+        mensagens, autor = self.preparar_repeticoes_exatas()
+        for i, (msg, texto) in enumerate(zip(mensagens, ("Texto", "texto", "Texto ", "Texto!", "Texto"))):
+            msg.content = texto
+            self.relogio += 1
+            await self.satan.filtrar(msg, nova=True)
+        autor.timeout.assert_not_awaited()
+        for msg in mensagens:
+            msg.delete.assert_not_awaited()
+
+    async def test_falha_no_mute_nao_impede_a_limpeza_do_flood(self):
+        mensagens, autor = self.preparar_repeticoes_exatas()
+        autor.timeout.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="x"), "x")
+        for msg in mensagens:
+            self.relogio += 1
+            await self.satan.filtrar(msg, nova=True)
+        for msg in mensagens:
+            msg.delete.assert_awaited_once()
+
+    def test_permissao_de_moderate_members_esta_solicitada(self):
+        self.assertTrue(bot.PERMISSOES.moderate_members)
+
     async def test_flood_so_apaga(self):
         self.montar()
         msgs = [self.msg(t) for t in ("bom dia", "gente", "alguém viu", "aquele filme", "ontem", "na tv")]

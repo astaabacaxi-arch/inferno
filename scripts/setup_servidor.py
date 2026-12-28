@@ -6,8 +6,8 @@ Só apaga o canal de texto, de voz ou categoria citado pelo nome em --apagar, e 
 Com --palavras só troca as regras do AutoMod que o bot criou pelas listas de palavras/,
 mantendo as palavras que alguém adicionou à mão no Discord.
 Com --listar só mostra os canais atuais. Com --listar-servidores mostra os servidores do bot,
-com ID, contagem de membros e canais, sem mudar nada. Com --verificar confere painel, AutoMod
-e permissões das calls. Com --guild-id ID escolhe o servidor alvo
+com ID, contagem de membros e canais, sem mudar nada. Com --verificar confere painel, AutoMod,
+permissões do bot e permissões das calls. Com --guild-id ID escolhe o servidor alvo
 exatamente, útil quando o bot está em mais de um servidor com o mesmo nome. Com --sair-do-servidor ID
 remove o bot somente daquele servidor. Com --limpar apaga
 tudo que não foi pedido e deixa só o inferno, o confessionário, o bump e as calls 001..010,
@@ -109,8 +109,14 @@ def listar_servidores(guilds):
 
 
 def verificar_servidor(guild, canais):
-    """Confere painel, AutoMod e calls sem imprimir o conteúdo das mensagens."""
+    """Confere painel, AutoMod, permissões e calls sem imprimir o conteúdo das mensagens."""
     eu = api("GET", "/users/@me")["id"]
+    guild_atual = next((g for g in api("GET", "/users/@me/guilds") if str(g["id"]) == str(guild)), {})
+    permissoes = int(guild_atual.get("permissions") or 0)
+    avisar(
+        f"Permissões do bot: moderate_members={'sim' if permissoes & (1 << 40) else 'não'}; "
+        f"administrator={'sim' if permissoes & (1 << 3) else 'não'}"
+    )
     regras = api("GET", f"/guilds/{guild}/auto-moderation/rules")
     resumo = []
     for regra in sorted(regras, key=lambda r: int(r["id"])):
@@ -179,7 +185,7 @@ def main():
     parser.add_argument("--listar-servidores", action="store_true",
                         help="listar ID, membros e canais de todos os servidores do bot, sem mudar nada")
     parser.add_argument("--verificar", action="store_true",
-                        help="conferir painel, AutoMod e permissões das calls sem mudar nada")
+                        help="conferir painel, AutoMod, permissões do bot e das calls sem mudar nada")
     parser.add_argument("--guild-id", default="", help="ID exato do servidor alvo")
     parser.add_argument("--sair-do-servidor", default="",
                         help="ID exato do servidor do qual o bot deve sair")

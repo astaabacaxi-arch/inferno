@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       verificar:
-        description: conferir painel, AutoMod e permissões das calls, sem mudar nada
+        description: conferir painel, AutoMod, permissões do bot e das calls, sem mudar nada
         type: boolean
         default: false
       guild_id:

@@ -13,7 +13,7 @@ import sys
 import discord
 from discord.ext import tasks
 
-from antiflood import AntiFlood
+from antiflood import AntiFlood, RepeticoesExatas
 from automod import criar_regras
 from filtro import violacoes
 from fonte import (
@@ -27,6 +27,8 @@ RECRIAR_A_CADA = datetime.timedelta(minutes=60)
 AVISAR_ANTES = datetime.timedelta(minutes=1)
 AVISO_TEXTO = "O confessionário será recriado em 1 minuto."
 TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
+MUTE_REPETICAO_EXATA = datetime.timedelta(days=7)
+MOTIVO_REPETICAO_EXATA = "5 mensagens idênticas em 30 segundos"
 CARMIM = 0x821116
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
@@ -45,6 +47,7 @@ PERMISSOES = discord.Permissions(
     manage_guild=True,  # AutoMod, canal de mensagens do sistema e nome do servidor
     send_messages=True,
     manage_messages=True,
+    moderate_members=True,  # timeout de 7 dias para flood de texto exato
     read_message_history=True,
     add_reactions=True,
     create_public_threads=True,
@@ -85,6 +88,7 @@ class Satan(discord.Client):
         intents = discord.Intents(guilds=True, guild_messages=True, message_content=True)
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.antiflood = AntiFlood()
+        self.repeticoes_exatas = RepeticoesExatas()
         self.painel_em = None  # canal onde o painel já foi publicado nesta execução
         self.avisado_em = None  # confessionário que já recebeu o aviso de 1 minuto
         self.canal_sistema_configurado = None  # evita repetir enquanto o Discord atualiza o cache
@@ -402,12 +406,35 @@ class Satan(discord.Client):
         permissoes = getattr(msg.author, "guild_permissions", None)
         return permissoes is not None and permissoes.administrator is True
 
+    async def _punir_repeticao_exata(self, msg, mensagens):
+        """Aplica o mute de uma semana e apaga todo o flood registrado."""
+        print("mute de 7 dias e limpeza de flood de texto exato")
+        try:
+            await msg.author.timeout(MUTE_REPETICAO_EXATA, reason=MOTIVO_REPETICAO_EXATA)
+        except discord.HTTPException as erro:
+            # A limpeza ainda acontece se o Discord recusar o timeout (ex.: permissão ausente).
+            print(f"::warning::não consegui aplicar o mute de 7 dias: {erro}")
+        for anterior in mensagens:
+            try:
+                await anterior.delete()
+            except discord.NotFound:
+                pass  # alguma mensagem já foi apagada por outra regra
+            except discord.HTTPException as erro:
+                print(f"::warning::não consegui apagar mensagem do flood: {erro}")
+
     async def filtrar(self, msg, *, nova):
         """Apaga a mensagem se ela fura alguma regra; devolve se furou."""
         if msg.author.bot or msg.guild is None or msg.guild != self.servidor() or msg.is_system():
             return False
         if self._isento(msg):  # regra do bot é pra membro normal; admin/dono falam livre
             return False
+        if nova:
+            flood_exato = self.repeticoes_exatas.registrar(
+                msg.guild.id, msg.author.id, msg.content, msg,
+            )
+            if flood_exato is not None:
+                await self._punir_repeticao_exata(msg, flood_exato)
+                return True
         # mensagem encaminhada traz o texto no snapshot, não no content
         texto = "\n".join(filter(None, [msg.content, *(s.content for s in msg.message_snapshots)]))
         motivos = violacoes(texto)
