@@ -2,6 +2,7 @@
 import datetime
 import io
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ from PIL import Image, ImageSequence
 
 import automod
 import bot
-import figurinha
+import fig
 import fonte
 
 GUILD, EU, CAT, CALLS, CAT_CALLS = 1, 2, 3, 4, 13
@@ -625,6 +626,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         m.author = Mock(spec=discord.Member, id=50, bot=bot_)
         m.channel.id = canal
         m.is_system.return_value = False
+        m.reference = None
         return m
 
     def anexo_fig(self, nome, tipo, dados):
@@ -636,8 +638,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     def mockar_criacao_figurinha(self, side_effect=None):
         # Guild do discord.py não deixa trocar create_sticker na instância: mocka a HTTP, como o resto da suíte
-        dados = {"id": "999", "name": figurinha.NOME_FIGURINHA, "description": "",
-                 "tags": figurinha.TAG_FIGURINHA, "type": 2, "format_type": 1,
+        dados = {"id": "999", "name": bot.NOME_FIGURINHA, "description": "",
+                 "tags": bot.TAG_FIGURINHA, "type": 2, "format_type": 1,
                  "available": True, "guild_id": str(GUILD)}
         self.satan.http.create_guild_sticker = AsyncMock(return_value=dados, side_effect=side_effect)
         return self.satan.http.create_guild_sticker
@@ -684,156 +686,179 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         m.author.guild_permissions = discord.Permissions.none()
         m.attachments = [self.anexo_fig("foto.png", "image/png", b"x")]
         m.channel.send = AsyncMock()
+        m.add_reaction = AsyncMock()
         self.satan.tratar_fig = AsyncMock()
         await self.satan.on_message(m)
-        # sem resposta, sem ação: o bot nem olha pros anexos de quem não pode usar o .fig
+        # sem resposta, sem reação, sem ação: o bot nem olha pros anexos de quem não pode usar o .fig
         self.satan.tratar_fig.assert_not_awaited()
         m.channel.send.assert_not_awaited()
+        m.add_reaction.assert_not_awaited()
         m.delete.assert_not_awaited()
+
+    def gif_fig(self):
+        buf = io.BytesIO()
+        quadro1, quadro2 = Image.new("RGB", (120, 80), "red"), Image.new("RGB", (120, 80), "blue")
+        quadro1.save(buf, format="GIF", save_all=True, append_images=[quadro2], duration=100, loop=0)
+        return buf.getvalue()
 
     async def test_fig_de_administrador_cria_figurinha_do_servidor(self):
         self.montar()
-        self.permitir_expressoes()
         criar = self.mockar_criacao_figurinha()
-        buf = io.BytesIO()
-        Image.new("RGB", (800, 400), "red").save(buf, format="PNG")
         m = self.msg(".fig")
         m.author.guild_permissions = discord.Permissions(administrator=True)
-        m.attachments = [self.anexo_fig("foto.png", "image/png", buf.getvalue())]
+        m.attachments = [self.anexo_fig("animacao.gif", "image/gif", self.gif_fig())]
         m.channel.send = AsyncMock()
+        m.add_reaction = AsyncMock()
+        m.remove_reaction = AsyncMock()
         await self.satan.on_message(m)
         # vira figurinha de servidor de verdade, com o nome do convite — nada de reenviar o arquivo
         criar.assert_awaited_once()
         guild_id, payload, arquivo, motivo = criar.await_args.args
         self.assertEqual(guild_id, GUILD)
-        self.assertEqual(payload, {"name": figurinha.NOME_FIGURINHA, "description": "",
-                                   "tags": figurinha.TAG_FIGURINHA})
-        self.assertEqual(motivo, "comando .fig")
-        self.assertEqual(arquivo.filename, "figurinha.png")
-        arquivo.fp.seek(0)
-        devolvida = Image.open(arquivo.fp)
-        devolvida.load()
-        self.assertEqual(devolvida.size, (figurinha.LADO, figurinha.LADO))
-        self.assertNotIn("files", m.channel.send.await_args.kwargs)
-        self.assertTrue(m.channel.send.await_args.args[0].startswith("1 figurinha(s) criada(s)"))
+        self.assertEqual(payload, {"name": bot.NOME_FIGURINHA, "description": bot.NOME_FIGURINHA,
+                                   "tags": bot.TAG_FIGURINHA})
+        self.assertEqual(motivo, "figurinha (.fig)")
+        self.assertEqual(arquivo.filename, "discord.gg_inferninho.png")
+        m.channel.send.assert_not_awaited()
+        self.assertEqual([c.args[0] for c in m.add_reaction.await_args_list], ["⏳", "✅"])
+        m.remove_reaction.assert_awaited_once()
+        self.assertEqual(m.remove_reaction.await_args.args[0], "⏳")
 
     async def test_fig_do_dono_cria_figurinha_de_video_e_pula_o_que_nao_eh_midia(self):
         self.montar()
-        self.permitir_expressoes()
         criar = self.mockar_criacao_figurinha()
+        import imageio_ffmpeg
+        with tempfile.TemporaryDirectory() as pasta:
+            clip = Path(pasta) / "clip.mp4"
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i",
+                            "color=c=red:size=320x240:rate=10:duration=0.5",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)],
+                           check=True, capture_output=True)
+            dados_video = clip.read_bytes()
         m = self.msg(".FIG")
         m.author.id = self.guild.owner_id
         m.author.guild_permissions = discord.Permissions.none()
         m.attachments = [
             self.anexo_fig("notas.txt", "text/plain", b"oi"),
-            self.anexo_fig("clip.mp4", "video/mp4", b"video"),
+            self.anexo_fig("clip.mp4", "video/mp4", dados_video),
         ]
         m.channel.send = AsyncMock()
-        with patch.object(bot, "video_para_figurinha", return_value=(b"GIF89a", "gif")) as converter:
-            await self.satan.on_message(m)
-        converter.assert_called_once_with(b"video")
+        m.add_reaction = AsyncMock()
+        m.remove_reaction = AsyncMock()
+        await self.satan.on_message(m)
         criar.assert_awaited_once()
         _, payload, arquivo, _ = criar.await_args.args
-        self.assertEqual(payload["name"], figurinha.NOME_FIGURINHA)
-        self.assertEqual(arquivo.filename, "figurinha.gif")
+        self.assertEqual(payload["name"], bot.NOME_FIGURINHA)
+        self.assertEqual(arquivo.filename, "discord.gg_inferninho.png")
+        self.assertEqual([c.args[0] for c in m.add_reaction.await_args_list], ["⏳", "✅"])
 
-    async def test_fig_sem_anexo_e_com_anexo_quebrado_avisa_sem_derrubar(self):
+    async def test_fig_sem_midia_so_reage_erro(self):
         self.montar()
-        self.permitir_expressoes()
+        criar = self.mockar_criacao_figurinha()
         m = self.msg(".fig")
         m.author.guild_permissions = discord.Permissions(administrator=True)
         m.attachments = []
         m.channel.send = AsyncMock()
-        await self.satan.on_message(m)
-        self.assertTrue(m.channel.send.await_args.args[0].startswith("Manda fotos"))
-
-        quebrado = self.msg(".fig")
-        quebrado.author.guild_permissions = discord.Permissions(administrator=True)
-        quebrado.attachments = [self.anexo_fig("foto.png", "image/png", "não é imagem".encode())]
-        quebrado.channel.send = AsyncMock()
-        await self.satan.on_message(quebrado)
-        self.assertTrue(quebrado.channel.send.await_args.args[0].startswith("Não consegui"))
-
-    async def test_fig_sem_permissao_do_bot_avisa_e_nao_tenta_criar(self):
-        self.montar()  # cargo do bot sem create_expressions, como vem no cenário padrão
-        criar = self.mockar_criacao_figurinha()
-        m = self.msg(".fig")
-        m.author.guild_permissions = discord.Permissions(administrator=True)
-        m.attachments = [self.anexo_fig("foto.png", "image/png", b"x")]
-        m.channel.send = AsyncMock()
+        m.add_reaction = AsyncMock()
         await self.satan.on_message(m)
         criar.assert_not_awaited()
-        self.assertIn("sem a permissão de criar expressões", m.channel.send.await_args.args[0])
+        m.channel.send.assert_not_awaited()
+        m.add_reaction.assert_awaited_once_with("❌")
 
-    async def test_fig_com_discord_recusando_avisa_sem_derrubar(self):
+    async def test_fig_com_discord_recusando_cai_pra_arquivo(self):
         self.montar()
-        self.permitir_expressoes()
         erro = discord.HTTPException(SimpleNamespace(status=400, reason="x"), "slots cheios")
         self.mockar_criacao_figurinha(side_effect=erro)
-        buf = io.BytesIO()
-        Image.new("RGB", (100, 100), "red").save(buf, format="PNG")
         m = self.msg(".fig")
         m.author.guild_permissions = discord.Permissions(administrator=True)
-        m.attachments = [self.anexo_fig("foto.png", "image/png", buf.getvalue())]
+        m.attachments = [self.anexo_fig("animacao.gif", "image/gif", self.gif_fig())]
         m.channel.send = AsyncMock()
+        m.add_reaction = AsyncMock()
+        m.remove_reaction = AsyncMock()
         await self.satan.on_message(m)
-        self.assertTrue(m.channel.send.await_args.args[0].startswith("Não consegui criar as figurinhas"))
+        # plano B do lindobut: sem conseguir criar no servidor, manda o arquivo convertido
+        m.channel.send.assert_awaited_once()
+        self.assertEqual(m.channel.send.await_args.kwargs["file"].filename, "discord.gg_inferninho.png")
+        self.assertEqual([c.args[0] for c in m.add_reaction.await_args_list], ["⏳", "⚠️"])
 
-    def test_classificacao_de_anexo_do_fig(self):
-        casos = [
-            (SimpleNamespace(filename="sem-extensao", content_type="image/gif"), True, False),
-            (SimpleNamespace(filename="foto.JPG", content_type=None), True, False),
-            (SimpleNamespace(filename="clip.WEBM", content_type=""), False, True),
-            (SimpleNamespace(filename="filme", content_type="video/mp4"), False, True),
-            (SimpleNamespace(filename="notas.txt", content_type="text/plain"), False, False),
-        ]
-        for anexo, imagem, video in casos:
-            self.assertEqual(figurinha.eh_imagem(anexo), imagem, anexo.filename)
-            self.assertEqual(figurinha.eh_video(anexo), video, anexo.filename)
-        self.assertEqual(figurinha.NOME_FIGURINHA, "discord.gg/inferninho")
+    def test_eh_comando_fig(self):
+        self.assertEqual(fig.texto_do_comando(".fig"), "")
+        self.assertEqual(fig.texto_do_comando(".fig texto"), "texto")
+        for texto in (".fig", ".fig qualquer texto", ".Fig", ".FIG texto"):
+            self.assertTrue(fig.eh_comando_fig(texto), texto)
+        for texto in (".figurinha", "fig", ".fi", "oi .fig", "", None):
+            self.assertFalse(fig.eh_comando_fig(texto), texto)
 
-    def test_imagem_para_figurinha_corta_o_centro_e_mantem_a_animacao(self):
-        estatica = io.BytesIO()
-        Image.new("RGB", (800, 400), "red").save(estatica, format="PNG")
-        dados, extensao = figurinha.imagem_para_figurinha(estatica.getvalue())
-        quadrada = Image.open(io.BytesIO(dados))
-        quadrada.load()
-        self.assertEqual(extensao, "png")
-        self.assertLessEqual(len(dados), figurinha.MAX_BYTES)
-        self.assertEqual(quadrada.size, (figurinha.LADO, figurinha.LADO))
+    def test_eh_midia_suportada(self):
+        for nome in ("a.gif", "a.MP4", "a.webm", "a.mov", "a.webp", "a.png"):
+            self.assertTrue(fig.eh_midia_suportada(nome), nome)
+        self.assertTrue(fig.eh_midia_suportada("sem-extensao", "video/mp4"))
+        self.assertTrue(fig.eh_midia_suportada("sem-extensao", "image/gif"))
+        for nome, tipo in (("a.txt", "text/plain"), ("a.svg", "image/svg+xml"), (None, None)):
+            self.assertFalse(fig.eh_midia_suportada(nome, tipo), (nome, tipo))
 
-        animada = io.BytesIO()
-        quadro1, quadro2 = Image.new("RGB", (300, 100), "red"), Image.new("RGB", (300, 100), "blue")
-        quadro1.save(animada, format="GIF", save_all=True, append_images=[quadro2],
-                     duration=100, loop=0)
-        dados, extensao = figurinha.imagem_para_figurinha(animada.getvalue())
-        devolvida = Image.open(io.BytesIO(dados))
-        self.assertEqual(extensao, "gif")
-        self.assertLessEqual(len(dados), figurinha.MAX_BYTES)
+    def test_nome_arquivo_fallback(self):
+        nome = fig.nome_arquivo_fallback("servidor/abc:def", ".PNG")
+        self.assertNotIn("/", nome)
+        self.assertNotIn(":", nome)
+        self.assertTrue(nome.endswith(".png"))
+
+    def _converter(self, nome, dados, **kwargs):
+        pasta = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(pasta, ignore_errors=True))
+        origem = Path(pasta) / nome
+        origem.write_bytes(dados)
+        return fig.converter(origem, Path(pasta) / "saida", **kwargs)
+
+    def test_converter_gif_512_animado(self):
+        buf = io.BytesIO()
+        quadro1, quadro2 = Image.new("RGB", (120, 80), "red"), Image.new("RGB", (120, 80), "blue")
+        quadro1.save(buf, format="GIF", save_all=True, append_images=[quadro2] * 5, duration=100, loop=0)
+        saida = self._converter("a.gif", buf.getvalue())
+        devolvida = Image.open(saida)
+        self.assertEqual(devolvida.size, (512, 512))
         self.assertTrue(devolvida.is_animated)
-        self.assertEqual(devolvida.size, (figurinha.LADO, figurinha.LADO))
-        self.assertEqual(devolvida.n_frames, 2)
+        self.assertGreaterEqual(devolvida.n_frames, 3)
+        total = sum(q.info.get("duration", 0) for q in ImageSequence.Iterator(devolvida))
+        self.assertLessEqual(total, 1000)
 
-    def test_video_para_figurinha_gera_gif_quadrado_de_ate_5s(self):
+    def test_converter_respeita_max_segundos(self):
+        buf = io.BytesIO()
+        quadro1, quadro2 = Image.new("RGB", (120, 80), "red"), Image.new("RGB", (120, 80), "blue")
+        quadro1.save(buf, format="GIF", save_all=True, append_images=[quadro2] * 19, duration=100, loop=0)
+        saida = self._converter("longo.gif", buf.getvalue(), max_segundos=1)
+        devolvida = Image.open(saida)
+        total = sum(q.info.get("duration", 0) for q in ImageSequence.Iterator(devolvida))
+        self.assertLessEqual(total, 1500)
+
+    def test_converter_png_estatico_512_sem_cortar(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (200, 100), "red").save(buf, format="PNG")
+        saida = self._converter("a.png", buf.getvalue())
+        devolvida = Image.open(saida).convert("RGBA")
+        devolvida.load()
+        self.assertEqual(devolvida.size, (512, 512))
+        # sem corte: o miolo é a imagem original e a sobra do quadrado é transparente
+        self.assertEqual(devolvida.getpixel((256, 256)), (255, 0, 0, 255))
+        self.assertEqual(devolvida.getpixel((0, 0))[3], 0)
+
+    def test_converter_corrompido_levanta_figerro(self):
+        with self.assertRaises(fig.FigErro):
+            self._converter("lixo.mp4", b"isso nao e midia")
+
+    def test_converter_mp4_512_animado(self):
         import imageio_ffmpeg
-
-        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         with tempfile.TemporaryDirectory() as pasta:
-            entrada = Path(pasta) / "entrada.mp4"
-            # 6 segundos de entrada: a figurinha animada tem que caber nos 5s do Discord
-            subprocess.run(
-                [ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=size=640x480:rate=10:duration=6",
-                 "-c:v", "libx264", "-pix_fmt", "yuv420p", str(entrada)],
-                check=True, capture_output=True,
-            )
-            dados, extensao = figurinha.video_para_figurinha(entrada.read_bytes())
-        self.assertEqual(extensao, "gif")
-        self.assertTrue(dados.startswith(b"GIF8"))
-        self.assertLessEqual(len(dados), figurinha.MAX_BYTES)
-        devolvida = Image.open(io.BytesIO(dados))
-        self.assertEqual(devolvida.size, (figurinha.LADO, figurinha.LADO))
-        total_ms = sum(q.info.get("duration", 0) for q in ImageSequence.Iterator(devolvida))
-        self.assertLessEqual(total_ms, figurinha.MAX_ANIMACAO_MS)
+            clip = Path(pasta) / "clip.mp4"
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i",
+                            "color=c=red:size=640x480:rate=10:duration=0.5",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)],
+                           check=True, capture_output=True)
+            saida = self._converter("clip.mp4", clip.read_bytes())
+        devolvida = Image.open(saida)
+        self.assertEqual(devolvida.size, (512, 512))
+        self.assertTrue(devolvida.is_animated)
+        self.assertGreaterEqual(devolvida.n_frames, 3)
 
     async def test_mencoes_em_massa_em_mensagens_edicoes_e_encaminhamentos(self):
         self.montar()
