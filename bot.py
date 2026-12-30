@@ -5,10 +5,10 @@ antigo estilizado pra achar o canal). O #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros: eles leem o painel e
 só o bot escreve nele.
 
-O .fig é só do dono do servidor ou de quem tem Administrador: quem manda
-fotos, imagens, GIFs ou vídeos junto recebe tudo de volta em quadrado,
-com o nome do convite (figurinha.py). Qualquer outra pessoa: o bot não
-responde nem faz nada."""
+O .fig é só do dono do servidor ou de quem tem Administrador: cada foto,
+imagem, GIF ou vídeo mandado junto vira uma figurinha quadrada criada no
+servidor, sempre com o nome do convite (figurinha.py). Qualquer outra
+pessoa: o bot não responde nem faz nada."""
 
 import asyncio
 import datetime
@@ -22,7 +22,10 @@ from discord.ext import tasks
 
 from antiflood import AntiFlood, RepeticoesExatas
 from automod import criar_regras
-from figurinha import NOME_FIGURINHA, eh_imagem, eh_video, imagem_quadrado, video_quadrado
+from figurinha import (
+    NOME_FIGURINHA, TAG_FIGURINHA, eh_imagem, eh_video, imagem_para_figurinha,
+    video_para_figurinha,
+)
 from filtro import violacoes
 from fonte import (
     CALLS, CATEGORIA_CALLS, CONFESSIONARIO, INFERNO, NOMES_ANTIGOS_CALLS,
@@ -63,6 +66,7 @@ PERMISSOES = discord.Permissions(
     create_public_threads=True,
     create_private_threads=True,
     send_messages_in_threads=True,
+    create_expressions=True,  # .fig cria figurinhas do servidor
 )
 SO_LEITURA = dict(
     send_messages=False,
@@ -430,37 +434,58 @@ class Satan(discord.Client):
         return self._isento(msg)
 
     async def tratar_fig(self, msg):
-        """Cada anexo vira uma figurinha quadrada, com o nome do convite, e volta no canal."""
+        """Cada anexo vira uma figurinha do servidor: quadrada e com o nome do convite."""
         if not msg.attachments:
             await msg.channel.send("Manda fotos, imagens, GIFs ou vídeos junto com .fig.")
             return
-        arquivos = []
+        guild = msg.guild
+        permissoes_bot = getattr(getattr(guild, "me", None), "guild_permissions", None)
+        if permissoes_bot is not None and not permissoes_bot.create_expressions:
+            # sem isto o Discord recusa criar figurinha; o dono libera no cargo do bot
+            await msg.channel.send(
+                "O bot está sem a permissão de criar expressões do servidor, então não consigo criar as figurinhas.")
+            return
+        criadas = 0
+        falharam = 0
         for anexo in msg.attachments:
             try:
                 dados = await anexo.read()
             except discord.HTTPException as erro:
                 print(f"::warning::não consegui baixar {anexo.filename}: {erro}")
+                falharam += 1
                 continue
             try:
                 # conversão é CPU (e vídeo roda ffmpeg): fora do event loop pro bot não travar
                 if eh_imagem(anexo):
-                    dados, extensao = await asyncio.to_thread(imagem_quadrado, dados), "png"
+                    dados, extensao = await asyncio.to_thread(imagem_para_figurinha, dados)
                 elif eh_video(anexo):
-                    dados, extensao = await asyncio.to_thread(video_quadrado, dados), "mp4"
+                    dados, extensao = await asyncio.to_thread(video_para_figurinha, dados)
                 else:
                     continue  # o que não é imagem nem vídeo não vira figurinha
             except Exception as erro:  # anexo quebrado não pode derrubar o comando
-                print(f"::warning::não consegui deixar {anexo.filename} quadrado: {erro}")
+                print(f"::warning::não consegui deixar {anexo.filename} em figurinha: {erro}")
+                falharam += 1
                 continue
-            nome = f"{NOME_FIGURINHA}-{len(arquivos) + 1}.{extensao}"
-            arquivos.append(discord.File(io.BytesIO(dados), filename=nome))
-        if not arquivos:
-            await msg.channel.send("Não consegui fazer figurinha quadrada com esses anexos.")
-            return
+            arquivo = discord.File(io.BytesIO(dados), filename=f"figurinha.{extensao}")
+            try:
+                await guild.create_sticker(
+                    name=NOME_FIGURINHA, emoji=TAG_FIGURINHA, file=arquivo, reason="comando .fig")
+                criadas += 1
+            except discord.HTTPException as erro:
+                # slots cheios (5 sem boost), sem permissão ou arquivo recusado: loga e segue pros próximos
+                print(f"::warning::o Discord recusou criar a figurinha de {anexo.filename}: {erro}")
+                falharam += 1
+        if criadas and not falharam:
+            texto = f"{criadas} figurinha(s) criada(s) no servidor como {NOME_FIGURINHA}."
+        elif criadas:
+            texto = (f"{criadas} figurinha(s) criada(s) no servidor como {NOME_FIGURINHA}; "
+                     f"{falharam} não deu (slots de figurinha cheios ou arquivo recusado).")
+        else:
+            texto = "Não consegui criar as figurinhas no servidor."
         try:
-            await msg.channel.send(files=arquivos)
+            await msg.channel.send(texto)
         except discord.HTTPException as erro:
-            print(f"::warning::não consegui enviar as figurinhas: {erro}")
+            print(f"::warning::não consegui avisar das figurinhas: {erro}")
 
     async def _punir_repeticao_exata(self, msg, mensagens):
         """Aplica o mute de uma semana e apaga todo o flood registrado."""
