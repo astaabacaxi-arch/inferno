@@ -6,10 +6,8 @@ se nenhum APNG couber em 512 KiB, GIF [(256,15,10), (192,12,8),
 (160,10,5), (128,8,3)]. O primeiro arquivo que couber vence; se nada
 couber, volta o menor gerado.
 
-Única diferença pro original: o quadrado aqui é por *padding*
-(a mídia inteira entra, menor lado transparente), não por corte no
-centro — e o binário do ffmpeg pode vir do imageio-ffmpeg quando o
-host não tem ffmpeg instalado.
+O binário do ffmpeg pode vir do imageio-ffmpeg quando o host não
+tem ffmpeg instalado.
 """
 from __future__ import annotations
 
@@ -110,9 +108,8 @@ def _rodar_ffmpeg(cmd: list[str]) -> subprocess.CompletedProcess:
 
 
 def _quadrado(size: int, fps: int) -> str:
-    # mídia inteira dentro do quadrado (decrease + pad transparente), sem cortar
-    return (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=decrease,"
-            f"format=rgba,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1")
+    return (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=increase,"
+            f"crop={size}:{size},setsar=1")
 
 
 def _converter_ffmpeg(src: Path, out: Path, ffmpeg: str,
@@ -144,9 +141,8 @@ def _converter_ffmpeg(src: Path, out: Path, ffmpeg: str,
     for i, (size, fps, dur) in enumerate(_TENTATIVAS_GIF):
         dur = min(dur, max_segundos)
         destino = out / f"fig_gif_{i}.gif"
-        filtro = (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=decrease,"
-                  f"format=rgba,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0,"
-                  f"split[s0][s1];[s0]palettegen=stats_mode=diff[p];"
+        filtro = (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=increase,"
+                  f"crop={size}:{size},split[s0][s1];[s0]palettegen=stats_mode=diff[p];"
                   f"[s1][p]paletteuse=dither=bayer:bayer_scale=3")
         r = _rodar_ffmpeg([
             ffmpeg, "-y", "-i", str(src), "-t", f"{dur:g}", "-vf", filtro,
@@ -213,9 +209,8 @@ def _amostrar(quadros: list[tuple], fps: int, max_ms: int) -> list[tuple]:
 
 
 def _fit(img, size: int):
-    # mídia inteira dentro do quadrado, sobra transparente — sem cortar as bordas
     from PIL import Image, ImageOps
-    return ImageOps.pad(img, (size, size), method=Image.LANCZOS, color=(0, 0, 0, 0))
+    return ImageOps.fit(img, (size, size), method=Image.LANCZOS)
 
 
 def _converter_pillow(src: Path, out: Path, max_segundos: float, max_bytes: int) -> Path:
