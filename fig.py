@@ -1,0 +1,299 @@
+"""Conversão de mídia em figurinha quadrada — método copiado do bot lindobut.
+
+Escada de tentativas (tamanho x tamanho, fps, duração máx. em segundos):
+APNG [(512,20,10), (384,16,10), (256,12,8), (192,10,5), (160,10,4)] e,
+se nenhum APNG couber em 512 KiB, GIF [(256,15,10), (192,12,8),
+(160,10,5), (128,8,3)]. O primeiro arquivo que couber vence; se nada
+couber, volta o menor gerado.
+
+Única diferença pro original: o quadrado aqui é por *padding*
+(a mídia inteira entra, menor lado transparente), não por corte no
+centro — e o binário do ffmpeg pode vir do imageio-ffmpeg quando o
+host não tem ffmpeg instalado.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+EXTENSOES_SUPORTADAS = {
+    ".gif", ".webp", ".apng", ".png", ".jpg", ".jpeg", ".bmp",
+    ".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".3gp",
+}
+
+_TENTATIVAS_APNG = [(512, 20, 10), (384, 16, 10), (256, 12, 8), (192, 10, 5), (160, 10, 4)]
+_TENTATIVAS_GIF = [(256, 15, 10), (192, 12, 8), (160, 10, 5), (128, 8, 3)]
+
+_COMANDO_RE = re.compile(r"\.fig(?:\s+(.*))?$", re.DOTALL | re.IGNORECASE)
+
+
+class FigErro(Exception):
+    pass
+
+
+def texto_do_comando(conteudo) -> str | None:
+    if not conteudo:
+        return None
+    m = _COMANDO_RE.match(conteudo.lstrip())
+    if not m:
+        return None
+    return (m.group(1) or "").strip()
+
+
+def eh_comando_fig(conteudo) -> bool:
+    return texto_do_comando(conteudo) is not None
+
+
+def tem_cargo_owner(member, *, role_id=None, role_name="owner") -> bool:
+    if member is None:
+        return False
+    roles = getattr(member, "roles", None) or []
+    if role_id is not None:
+        try:
+            alvo = int(role_id)
+        except (TypeError, ValueError):
+            alvo = None
+        if alvo is not None:
+            for role in roles:
+                try:
+                    if int(getattr(role, "id", 0)) == alvo:
+                        return True
+                except (TypeError, ValueError):
+                    continue
+            return False
+    nome_alvo = (role_name or "").strip().casefold()
+    if not nome_alvo:
+        return False
+    return any((getattr(role, "name", "") or "").strip().casefold() == nome_alvo
+               for role in roles)
+
+
+def eh_midia_suportada(filename, content_type=None) -> bool:
+    ext = Path(filename or "").suffix.lower()
+    if ext in EXTENSOES_SUPORTADAS:
+        return True
+    tipo = (content_type or "").lower()
+    if tipo.startswith("video/"):
+        return True
+    return tipo in {"image/gif", "image/webp", "image/apng", "image/png",
+                    "image/jpeg", "image/bmp"}
+
+
+def nome_arquivo_fallback(nome: str, extensao: str = ".png") -> str:
+    limpo = re.sub(r"[^0-9A-Za-z.\-_]+", "_", nome or "figurinha").strip("._")
+    if not limpo:
+        limpo = "figurinha"
+    if not extensao.startswith("."):
+        extensao = "." + extensao
+    return f"{limpo}{extensao.lower()}"
+
+
+def _ffmpeg() -> str | None:
+    achado = shutil.which(os.getenv("FFMPEG_BIN", "ffmpeg"))
+    if achado:
+        return achado
+    try:  # host sem ffmpeg de sistema (ex.: GitHub Actions): usa o do imageio-ffmpeg
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def _rodar_ffmpeg(cmd: list[str]) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise FigErro(f"ffmpeg falhou: {e}") from e
+
+
+def _quadrado(size: int, fps: int) -> str:
+    # mídia inteira dentro do quadrado (decrease + pad transparente), sem cortar
+    return (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=decrease,"
+            f"format=rgba,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1")
+
+
+def _converter_ffmpeg(src: Path, out: Path, ffmpeg: str,
+                      max_segundos: float, max_bytes: int) -> Path:
+    menor: Path | None = None
+
+    def considerar(candidato: Path) -> Path | None:
+        nonlocal menor
+        if not candidato.exists() or candidato.stat().st_size == 0:
+            return None
+        if candidato.stat().st_size <= max_bytes:
+            return candidato
+        if menor is None or candidato.stat().st_size < menor.stat().st_size:
+            menor = candidato
+        return None
+
+    for i, (size, fps, dur) in enumerate(_TENTATIVAS_APNG):
+        dur = min(dur, max_segundos)
+        destino = out / f"fig_{i}.png"
+        r = _rodar_ffmpeg([
+            ffmpeg, "-y", "-i", str(src), "-t", f"{dur:g}", "-vf", _quadrado(size, fps),
+            "-an", "-loop", "0", "-c:v", "apng", "-f", "apng", str(destino),
+        ])
+        if r.returncode == 0:
+            achou = considerar(destino)
+            if achou is not None:
+                return achou
+
+    for i, (size, fps, dur) in enumerate(_TENTATIVAS_GIF):
+        dur = min(dur, max_segundos)
+        destino = out / f"fig_gif_{i}.gif"
+        filtro = (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=decrease,"
+                  f"format=rgba,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color=black@0,"
+                  f"split[s0][s1];[s0]palettegen=stats_mode=diff[p];"
+                  f"[s1][p]paletteuse=dither=bayer:bayer_scale=3")
+        r = _rodar_ffmpeg([
+            ffmpeg, "-y", "-i", str(src), "-t", f"{dur:g}", "-vf", filtro,
+            "-an", "-loop", "0", str(destino),
+        ])
+        if r.returncode == 0:
+            achou = considerar(destino)
+            if achou is not None:
+                return achou
+    if menor is not None:
+        return menor
+    raise FigErro("ffmpeg não conseguiu ler a mídia")
+
+
+def _extrair_quadros(src: Path, max_ms: int) -> list[tuple]:
+    from PIL import Image
+
+    quadros = []
+    total = 0
+    with Image.open(src) as im:
+        if im.format not in {"GIF", "WEBP", "PNG", "APNG", "JPEG", "BMP"}:
+            raise FigErro(f"formato não suportado: {im.format}")
+        animado = bool(getattr(im, "is_animated", False))
+        indice = 0
+        while True:
+            try:
+                if indice:
+                    im.seek(indice)
+            except EOFError:
+                break
+            dur = int(im.info.get("duration") or 100) if animado else 0
+            if quadros and total + dur > max_ms:
+                break
+            quadros.append((im.convert("RGBA"), dur))
+            total += dur
+            if not animado:
+                break
+            indice += 1
+            if indice > 600:
+                break
+    if not quadros:
+        raise FigErro("nenhum quadro legível na mídia")
+    return quadros
+
+
+def _amostrar(quadros: list[tuple], fps: int, max_ms: int) -> list[tuple]:
+    if len(quadros) == 1:
+        return quadros
+    passo = 1000 / fps
+    mantidos: list[list] = []
+    proximo_em = 0.0
+    t = 0
+    for img, dur in quadros:
+        if t >= max_ms and mantidos:
+            break
+        dur = min(dur, max_ms - t) if t < max_ms else dur
+        if t >= proximo_em:
+            mantidos.append([img, dur])
+            proximo_em = t + passo
+        elif mantidos:
+            mantidos[-1][1] += dur
+        t += dur
+    return [(img, int(dur) or 1) for img, dur in mantidos] or quadros[:1]
+
+
+def _fit(img, size: int):
+    # mídia inteira dentro do quadrado, sobra transparente — sem cortar as bordas
+    from PIL import Image, ImageOps
+    return ImageOps.pad(img, (size, size), method=Image.LANCZOS, color=(0, 0, 0, 0))
+
+
+def _converter_pillow(src: Path, out: Path, max_segundos: float, max_bytes: int) -> Path:
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise FigErro("ffmpeg nem Pillow disponíveis pra converter") from e
+
+    max_ms = int(max_segundos * 1000)
+    try:
+        quadros = _extrair_quadros(src, max_ms)
+    except FigErro:
+        raise
+    except Exception as e:
+        raise FigErro(f"Pillow não conseguiu ler a mídia: {e}") from e
+    menor: Path | None = None
+
+    def considerar(candidato: Path) -> Path | None:
+        nonlocal menor
+        if candidato.exists() and 0 < candidato.stat().st_size <= max_bytes:
+            return candidato
+        if candidato.exists() and candidato.stat().st_size:
+            if menor is None or candidato.stat().st_size < menor.stat().st_size:
+                menor = candidato
+        return None
+
+    for i, (size, fps, dur) in enumerate(_TENTATIVAS_APNG):
+        escolhidos = _amostrar(quadros, fps, min(int(dur * 1000), max_ms))
+        prontos = [_fit(img, size) for img, _ in escolhidos]
+        destino = out / f"fig_{i}.png"
+        if len(prontos) == 1:
+            prontos[0].save(destino, format="PNG", optimize=True)
+        else:
+            prontos[0].save(
+                destino, save_all=True, append_images=prontos[1:],
+                duration=[d for _, d in escolhidos], loop=0,
+                optimize=True, disposal=2, blend=0,
+            )
+        achou = considerar(destino)
+        if achou is not None:
+            return achou
+
+    for i, (size, fps, dur) in enumerate(_TENTATIVAS_GIF):
+        escolhidos = _amostrar(quadros, fps, min(int(dur * 1000), max_ms))
+        prontos = [_fit(img, size).convert("P", palette=Image.ADAPTIVE, colors=256)
+                   for img, _ in escolhidos]
+        destino = out / f"fig_gif_{i}.gif"
+        if len(prontos) == 1:
+            prontos[0].save(destino, format="GIF", optimize=True)
+        else:
+            prontos[0].save(
+                destino, save_all=True, append_images=prontos[1:],
+                duration=[d for _, d in escolhidos], loop=0, optimize=True,
+            )
+        achou = considerar(destino)
+        if achou is not None:
+            return achou
+
+    if menor is not None:
+        return menor
+    raise FigErro("Pillow não conseguiu converter a mídia")
+
+
+def converter(origem, pasta_saida, *, max_segundos: float = 10,
+              max_bytes: int = 512 * 1024) -> Path:
+    src = Path(origem)
+    out = Path(pasta_saida)
+    out.mkdir(parents=True, exist_ok=True)
+    if max_segundos <= 0:
+        max_segundos = 10
+
+    ffmpeg = _ffmpeg()
+    if ffmpeg:
+        try:
+            return _converter_ffmpeg(src, out, ffmpeg, max_segundos, max_bytes)
+        except FigErro:
+            try:
+                return _converter_pillow(src, out, max_segundos, max_bytes)
+            except FigErro:
+                raise
+    return _converter_pillow(src, out, max_segundos, max_bytes)

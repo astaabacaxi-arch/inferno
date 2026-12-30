@@ -7,7 +7,7 @@ só o bot escreve nele.
 
 O .fig é só do dono do servidor ou de quem tem Administrador: cada foto,
 imagem, GIF ou vídeo mandado junto vira uma figurinha quadrada criada no
-servidor, sempre com o nome do convite (figurinha.py). Qualquer outra
+servidor, sempre com o nome do convite (fig.py). Qualquer outra
 pessoa: o bot não responde nem faz nada."""
 
 import asyncio
@@ -15,6 +15,9 @@ import datetime
 import io
 import os
 import re
+import shutil
+import tempfile
+from pathlib import Path
 import sys
 
 import discord
@@ -22,10 +25,7 @@ from discord.ext import tasks
 
 from antiflood import AntiFlood, RepeticoesExatas
 from automod import criar_regras
-from figurinha import (
-    NOME_FIGURINHA, TAG_FIGURINHA, eh_imagem, eh_video, imagem_para_figurinha,
-    video_para_figurinha,
-)
+import fig
 from filtro import violacoes
 from fonte import (
     CALLS, CATEGORIA_CALLS, CONFESSIONARIO, INFERNO, NOMES_ANTIGOS_CALLS,
@@ -41,8 +41,12 @@ TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 MUTE_REPETICAO_EXATA = datetime.timedelta(days=7)
 MOTIVO_REPETICAO_EXATA = "5 mensagens idênticas em 30 segundos"
 CARMIM = 0x821116
-# .fig é comando de mensagem (não slash): .fig sozinho ou .fig seguido de texto
-COMANDO_FIG = re.compile(r"^\s*\.fig(?:\s|$)", re.IGNORECASE)
+# .fig: quem pode usar (dono/Administrador) e o nome da figurinha são deste servidor; o resto é o fig.py
+NOME_FIGURINHA = "discord.gg/inferninho"
+TAG_FIGURINHA = "⭐"
+FIG_MAX_SEGUNDOS = 10
+FIG_MAX_ENTRADA_BYTES = 50 * 1024 * 1024
+FIG_MAX_STICKER_BYTES = 512 * 1024
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
@@ -407,7 +411,7 @@ class Satan(discord.Client):
     # ---------- mensagens ----------
 
     async def on_message(self, msg):
-        if COMANDO_FIG.match(msg.content or ""):
+        if fig.eh_comando_fig(msg.content or ""):
             # .fig de quem não é dono/administrador: bot não responde nem faz nada
             if self._fig_permitido(msg):
                 await self.tratar_fig(msg)
@@ -433,59 +437,120 @@ class Satan(discord.Client):
             return False
         return self._isento(msg)
 
-    async def tratar_fig(self, msg):
-        """Cada anexo vira uma figurinha do servidor: quadrada e com o nome do convite."""
-        if not msg.attachments:
-            await msg.channel.send("Manda fotos, imagens, GIFs ou vídeos junto com .fig.")
-            return
-        guild = msg.guild
-        permissoes_bot = getattr(getattr(guild, "me", None), "guild_permissions", None)
-        if permissoes_bot is not None and not permissoes_bot.create_expressions:
-            # sem isto o Discord recusa criar figurinha; o dono libera no cargo do bot
-            await msg.channel.send(
-                "O bot está sem a permissão de criar expressões do servidor, então não consigo criar as figurinhas.")
-            return
-        criadas = 0
-        falharam = 0
-        for anexo in msg.attachments:
-            try:
-                dados = await anexo.read()
-            except discord.HTTPException as erro:
-                print(f"::warning::não consegui baixar {anexo.filename}: {erro}")
-                falharam += 1
-                continue
-            try:
-                # conversão é CPU (e vídeo roda ffmpeg): fora do event loop pro bot não travar
-                if eh_imagem(anexo):
-                    dados, extensao = await asyncio.to_thread(imagem_para_figurinha, dados)
-                elif eh_video(anexo):
-                    dados, extensao = await asyncio.to_thread(video_para_figurinha, dados)
-                else:
-                    continue  # o que não é imagem nem vídeo não vira figurinha
-            except Exception as erro:  # anexo quebrado não pode derrubar o comando
-                print(f"::warning::não consegui deixar {anexo.filename} em figurinha: {erro}")
-                falharam += 1
-                continue
-            arquivo = discord.File(io.BytesIO(dados), filename=f"figurinha.{extensao}")
-            try:
-                await guild.create_sticker(
-                    name=NOME_FIGURINHA, emoji=TAG_FIGURINHA, file=arquivo, reason="comando .fig")
-                criadas += 1
-            except discord.HTTPException as erro:
-                # slots cheios (5 sem boost), sem permissão ou arquivo recusado: loga e segue pros próximos
-                print(f"::warning::o Discord recusou criar a figurinha de {anexo.filename}: {erro}")
-                falharam += 1
-        if criadas and not falharam:
-            texto = f"{criadas} figurinha(s) criada(s) no servidor como {NOME_FIGURINHA}."
-        elif criadas:
-            texto = (f"{criadas} figurinha(s) criada(s) no servidor como {NOME_FIGURINHA}; "
-                     f"{falharam} não deu (slots de figurinha cheios ou arquivo recusado).")
-        else:
-            texto = "Não consegui criar as figurinhas no servidor."
+    async def _anexos_do_fig(self, msg):
+        """Mídias do .fig, na ordem do lindobut: anexos da mensagem, da respondida, das encaminhadas."""
+        def suportados(lista):
+            return [a for a in (lista or [])
+                    if fig.eh_midia_suportada(getattr(a, "filename", ""), getattr(a, "content_type", None))]
+
+        anexos = suportados(msg.attachments)
+        if not anexos:
+            ref = getattr(msg, "reference", None)
+            respondida = getattr(ref, "resolved", None) if ref is not None else None
+            if not isinstance(respondida, discord.Message):
+                respondida = getattr(ref, "cached_message", None) if ref is not None else None
+            if not isinstance(respondida, discord.Message) and ref is not None \
+                    and isinstance(getattr(ref, "message_id", None), int):
+                try:
+                    respondida = await msg.channel.fetch_message(ref.message_id)
+                except Exception:
+                    respondida = None
+            if isinstance(respondida, discord.Message):
+                anexos = suportados(respondida.attachments)
+        vistos = {getattr(a, "id", None) or getattr(a, "url", None) for a in anexos}
+        for snap in list(getattr(msg, "message_snapshots", None) or []):
+            for att in suportados(getattr(snap, "attachments", None)):
+                chave = getattr(att, "id", None) or getattr(att, "url", None)
+                if chave not in vistos:
+                    vistos.add(chave)
+                    anexos.append(att)
+        return anexos
+
+    @staticmethod
+    async def _fig_reagir(msg, emoji):
         try:
-            await msg.channel.send(texto)
-        except discord.HTTPException as erro:
-            print(f"::warning::não consegui avisar das figurinhas: {erro}")
+            await msg.add_reaction(emoji)
+        except Exception:
+            pass
+
+    async def _fig_trocar_reacao(self, msg, emoji):
+        try:
+            if self.user is not None:
+                await msg.remove_reaction("⏳", self.user)
+        except Exception:
+            pass
+        await self._fig_reagir(msg, emoji)
+
+    async def tratar_fig(self, msg):
+        """Cada mídia vira figurinha do servidor (plano B: arquivo no canal); reações ⏳/✅/⚠️/❌."""
+        pasta = tempfile.mkdtemp(prefix="fig_")
+        try:
+            anexos = await self._anexos_do_fig(msg)
+            if not anexos:
+                await self._fig_reagir(msg, "❌")
+                return
+            await self._fig_reagir(msg, "⏳")
+            criadas = fallback = problemas = 0
+            for i, anexo in enumerate(anexos):
+                tamanho = getattr(anexo, "size", 0) or 0
+                if tamanho and tamanho > FIG_MAX_ENTRADA_BYTES:
+                    problemas += 1
+                    print(f"[fig] anexo grande demais ({tamanho} bytes)", flush=True)
+                    continue
+                sufixo = Path(getattr(anexo, "filename", "") or "").suffix.lower()
+                if sufixo not in fig.EXTENSOES_SUPORTADAS:
+                    sufixo = ".bin"
+                entrada = Path(pasta) / f"entrada_{i}{sufixo}"
+                try:
+                    entrada.write_bytes(await anexo.read())
+                except Exception as erro:
+                    problemas += 1
+                    print(f"[fig] erro ao baixar anexo ({type(erro).__name__}): {erro}", flush=True)
+                    continue
+                try:
+                    # conversão é CPU (ffmpeg/Pillow): fora do event loop pro bot não travar
+                    convertido = await asyncio.to_thread(
+                        fig.converter, entrada, Path(pasta) / f"saida_{i}",
+                        max_segundos=FIG_MAX_SEGUNDOS, max_bytes=FIG_MAX_STICKER_BYTES,
+                    )
+                except Exception as erro:
+                    problemas += 1
+                    print(f"[fig] erro ao converter ({type(erro).__name__}): {erro}", flush=True)
+                    continue
+                nome_arquivo = fig.nome_arquivo_fallback(NOME_FIGURINHA, convertido.suffix)
+                feita = False
+                try:
+                    await msg.guild.create_sticker(
+                        name=NOME_FIGURINHA,
+                        description=NOME_FIGURINHA,
+                        emoji=TAG_FIGURINHA,
+                        file=discord.File(str(convertido), filename=nome_arquivo),
+                        reason="figurinha (.fig)",
+                    )
+                    feita = True
+                    criadas += 1
+                except Exception as erro:
+                    print(f"[fig] sticker não criado no servidor ({type(erro).__name__}: {erro}); "
+                          "enviando arquivo no canal", flush=True)
+                if not feita:
+                    try:
+                        await msg.channel.send(
+                            file=discord.File(str(convertido), filename=nome_arquivo))
+                        fallback += 1
+                    except Exception as erro:
+                        problemas += 1
+                        print(f"[fig] erro ao enviar arquivo ({type(erro).__name__}): {erro}", flush=True)
+            print(f"[fig] {criadas} figurinha(s), {fallback} arquivo(s), {problemas} problema(s)", flush=True)
+            if criadas and not fallback and not problemas:
+                await self._fig_trocar_reacao(msg, "✅")
+            elif criadas or fallback:
+                await self._fig_trocar_reacao(msg, "⚠️")
+            else:
+                await self._fig_trocar_reacao(msg, "❌")
+        except Exception as erro:
+            print(f"[fig] erro inesperado ({type(erro).__name__}): {erro}", flush=True)
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
 
     async def _punir_repeticao_exata(self, msg, mensagens):
         """Aplica o mute de uma semana e apaga todo o flood registrado."""
