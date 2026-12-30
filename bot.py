@@ -1,13 +1,20 @@
-"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens e AutoMod.
+"""Bot Satan: painel do #inferno, confessionário recriado sozinho na hora, calls numeradas, filtro de mensagens, AutoMod e o .fig.
 
 Letras e números dos nomes sempre normais (fonte.py só reconhece nome
 antigo estilizado pra achar o canal). O #inferno fica na primeira
 categoria, no topo dela, só-leitura pros membros: eles leem o painel e
-só o bot escreve nele."""
+só o bot escreve nele.
+
+O .fig é só do dono do servidor ou de quem tem Administrador: quem manda
+fotos, imagens, GIFs ou vídeos junto recebe tudo de volta em quadrado,
+com o nome do convite (figurinha.py). Qualquer outra pessoa: o bot não
+responde nem faz nada."""
 
 import asyncio
 import datetime
+import io
 import os
+import re
 import sys
 
 import discord
@@ -15,6 +22,7 @@ from discord.ext import tasks
 
 from antiflood import AntiFlood, RepeticoesExatas
 from automod import criar_regras
+from figurinha import NOME_FIGURINHA, eh_imagem, eh_video, imagem_quadrado, video_quadrado
 from filtro import violacoes
 from fonte import (
     CALLS, CATEGORIA_CALLS, CONFESSIONARIO, INFERNO, NOMES_ANTIGOS_CALLS,
@@ -30,6 +38,8 @@ TENTAR_AUTOMOD_A_CADA = datetime.timedelta(minutes=5)
 MUTE_REPETICAO_EXATA = datetime.timedelta(days=7)
 MOTIVO_REPETICAO_EXATA = "5 mensagens idênticas em 30 segundos"
 CARMIM = 0x821116
+# .fig é comando de mensagem (não slash): .fig sozinho ou .fig seguido de texto
+COMANDO_FIG = re.compile(r"^\s*\.fig(?:\s|$)", re.IGNORECASE)
 
 TITULO_PAINEL = "## Seja bem-vindo ao inferno."
 TEXTO_PAINEL = """\
@@ -393,6 +403,11 @@ class Satan(discord.Client):
     # ---------- mensagens ----------
 
     async def on_message(self, msg):
+        if COMANDO_FIG.match(msg.content or ""):
+            # .fig de quem não é dono/administrador: bot não responde nem faz nada
+            if self._fig_permitido(msg):
+                await self.tratar_fig(msg)
+            return
         await self.filtrar(msg, nova=True)
 
     async def on_raw_message_edit(self, evento):
@@ -405,6 +420,47 @@ class Satan(discord.Client):
             return True
         permissoes = getattr(msg.author, "guild_permissions", None)
         return permissoes is not None and permissoes.administrator is True
+
+    # ---------- figurinhas (.fig) ----------
+
+    def _fig_permitido(self, msg):
+        """Só o dono do servidor ou quem tem o cargo Administrador usa o .fig."""
+        if msg.guild is None or msg.guild != self.servidor() or getattr(msg.author, "bot", False):
+            return False
+        return self._isento(msg)
+
+    async def tratar_fig(self, msg):
+        """Cada anexo vira uma figurinha quadrada, com o nome do convite, e volta no canal."""
+        if not msg.attachments:
+            await msg.channel.send("Manda fotos, imagens, GIFs ou vídeos junto com .fig.")
+            return
+        arquivos = []
+        for anexo in msg.attachments:
+            try:
+                dados = await anexo.read()
+            except discord.HTTPException as erro:
+                print(f"::warning::não consegui baixar {anexo.filename}: {erro}")
+                continue
+            try:
+                # conversão é CPU (e vídeo roda ffmpeg): fora do event loop pro bot não travar
+                if eh_imagem(anexo):
+                    dados, extensao = await asyncio.to_thread(imagem_quadrado, dados), "png"
+                elif eh_video(anexo):
+                    dados, extensao = await asyncio.to_thread(video_quadrado, dados), "mp4"
+                else:
+                    continue  # o que não é imagem nem vídeo não vira figurinha
+            except Exception as erro:  # anexo quebrado não pode derrubar o comando
+                print(f"::warning::não consegui deixar {anexo.filename} quadrado: {erro}")
+                continue
+            nome = f"{NOME_FIGURINHA}-{len(arquivos) + 1}.{extensao}"
+            arquivos.append(discord.File(io.BytesIO(dados), filename=nome))
+        if not arquivos:
+            await msg.channel.send("Não consegui fazer figurinha quadrada com esses anexos.")
+            return
+        try:
+            await msg.channel.send(files=arquivos)
+        except discord.HTTPException as erro:
+            print(f"::warning::não consegui enviar as figurinhas: {erro}")
 
     async def _punir_repeticao_exata(self, msg, mensagens):
         """Aplica o mute de uma semana e apaga todo o flood registrado."""

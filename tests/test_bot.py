@@ -1,14 +1,20 @@
 """Roda o bot com objetos reais do discord.py sobre uma API falsa em memória."""
 import datetime
+import io
 import re
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
+from PIL import Image
 
 import automod
 import bot
+import figurinha
 import fonte
 
 GUILD, EU, CAT, CALLS, CAT_CALLS = 1, 2, 3, 4, 13
@@ -621,6 +627,9 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         m.is_system.return_value = False
         return m
 
+    def anexo_fig(self, nome, tipo, dados):
+        return SimpleNamespace(filename=nome, content_type=tipo, read=AsyncMock(return_value=dados))
+
     async def test_mensagens(self):
         self.montar()
         casos = [("oi", {}, False), ("https://a.com", {}, True), ("", {"encaminhada": ["discord.gg/x"]}, True),
@@ -656,6 +665,113 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         normal = self.msg("https://c.com")
         await self.satan.on_message(normal)
         normal.delete.assert_awaited_once()
+
+    async def test_fig_de_membro_normal_eh_ignorado_em_silencio(self):
+        self.montar()
+        m = self.msg(".fig")
+        m.author.guild_permissions = discord.Permissions.none()
+        m.attachments = [self.anexo_fig("foto.png", "image/png", b"x")]
+        m.channel.send = AsyncMock()
+        self.satan.tratar_fig = AsyncMock()
+        await self.satan.on_message(m)
+        # sem resposta, sem ação: o bot nem olha pros anexos de quem não pode usar o .fig
+        self.satan.tratar_fig.assert_not_awaited()
+        m.channel.send.assert_not_awaited()
+        m.delete.assert_not_awaited()
+
+    async def test_fig_de_administrador_devolve_imagem_quadrada_com_nome_do_convite(self):
+        self.montar()
+        buf = io.BytesIO()
+        Image.new("RGB", (800, 400), "red").save(buf, format="PNG")
+        m = self.msg(".fig")
+        m.author.guild_permissions = discord.Permissions(administrator=True)
+        m.attachments = [self.anexo_fig("foto.png", "image/png", buf.getvalue())]
+        m.channel.send = AsyncMock()
+        await self.satan.on_message(m)
+        arquivos = m.channel.send.await_args.kwargs["files"]
+        self.assertEqual([a.filename for a in arquivos], [f"{figurinha.NOME_FIGURINHA}-1.png"])
+        devolvida = Image.open(arquivos[0].fp)
+        devolvida.load()
+        self.assertEqual(devolvida.size, (figurinha.LADO, figurinha.LADO))
+
+    async def test_fig_do_dono_devolve_video_e_pula_o_que_nao_eh_midias(self):
+        self.montar()
+        m = self.msg(".FIG")
+        m.author.id = self.guild.owner_id
+        m.author.guild_permissions = discord.Permissions.none()
+        m.attachments = [
+            self.anexo_fig("notas.txt", "text/plain", b"oi"),
+            self.anexo_fig("clip.mp4", "video/mp4", b"video"),
+        ]
+        m.channel.send = AsyncMock()
+        with patch.object(bot, "video_quadrado", return_value=b"\x00\x00\x00\x18ftypmp42") as converter:
+            await self.satan.on_message(m)
+        converter.assert_called_once_with(b"video")
+        arquivos = m.channel.send.await_args.kwargs["files"]
+        self.assertEqual([a.filename for a in arquivos], [f"{figurinha.NOME_FIGURINHA}-1.mp4"])
+
+    async def test_fig_sem_anexo_e_com_anexo_quebrado_avisa_sem_derrubar(self):
+        self.montar()
+        m = self.msg(".fig")
+        m.author.guild_permissions = discord.Permissions(administrator=True)
+        m.attachments = []
+        m.channel.send = AsyncMock()
+        await self.satan.on_message(m)
+        self.assertTrue(m.channel.send.await_args.args[0].startswith("Manda fotos"))
+
+        quebrado = self.msg(".fig")
+        quebrado.author.guild_permissions = discord.Permissions(administrator=True)
+        quebrado.attachments = [self.anexo_fig("foto.png", "image/png", "não é imagem".encode())]
+        quebrado.channel.send = AsyncMock()
+        await self.satan.on_message(quebrado)
+        self.assertTrue(quebrado.channel.send.await_args.args[0].startswith("Não consegui"))
+
+    def test_classificacao_de_anexo_do_fig(self):
+        casos = [
+            (SimpleNamespace(filename="sem-extensao", content_type="image/gif"), True, False),
+            (SimpleNamespace(filename="foto.JPG", content_type=None), True, False),
+            (SimpleNamespace(filename="clip.WEBM", content_type=""), False, True),
+            (SimpleNamespace(filename="filme", content_type="video/mp4"), False, True),
+            (SimpleNamespace(filename="notas.txt", content_type="text/plain"), False, False),
+        ]
+        for anexo, imagem, video in casos:
+            self.assertEqual(figurinha.eh_imagem(anexo), imagem, anexo.filename)
+            self.assertEqual(figurinha.eh_video(anexo), video, anexo.filename)
+        self.assertEqual(figurinha.NOME_FIGURINHA, "discord.gg/inferninho")
+
+    def test_imagem_quadrado_corta_o_centro_e_mantem_a_animacao(self):
+        estatica = io.BytesIO()
+        Image.new("RGB", (800, 400), "red").save(estatica, format="PNG")
+        quadrada = Image.open(io.BytesIO(figurinha.imagem_quadrado(estatica.getvalue())))
+        quadrada.load()
+        self.assertEqual(quadrada.size, (figurinha.LADO, figurinha.LADO))
+
+        animada = io.BytesIO()
+        quadro1, quadro2 = Image.new("RGB", (300, 100), "red"), Image.new("RGB", (300, 100), "blue")
+        quadro1.save(animada, format="GIF", save_all=True, append_images=[quadro2],
+                     duration=100, loop=0)
+        devolvida = Image.open(io.BytesIO(figurinha.imagem_quadrado(animada.getvalue())))
+        self.assertTrue(devolvida.is_animated)
+        self.assertEqual(devolvida.size, (figurinha.LADO, figurinha.LADO))
+        self.assertEqual(devolvida.n_frames, 2)
+
+    def test_video_quadrado_gera_mesmo_mp4_512x512(self):
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as pasta:
+            entrada = Path(pasta) / "entrada.mp4"
+            subprocess.run(
+                [ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=size=640x480:rate=10:duration=0.5",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", str(entrada)],
+                check=True, capture_output=True,
+            )
+            dados = figurinha.video_quadrado(entrada.read_bytes())
+            saida = Path(pasta) / "saida.mp4"
+            saida.write_bytes(dados)
+            sonda = subprocess.run([ffmpeg, "-i", str(saida)], capture_output=True, text=True)
+        self.assertIn(b"ftyp", dados[:16])
+        self.assertIn("512x512", sonda.stderr)
 
     async def test_mencoes_em_massa_em_mensagens_edicoes_e_encaminhamentos(self):
         self.montar()
