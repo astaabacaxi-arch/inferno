@@ -831,16 +831,16 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         total = sum(q.info.get("duration", 0) for q in ImageSequence.Iterator(devolvida))
         self.assertLessEqual(total, 1500)
 
-    def test_converter_png_estatico_512_sem_cortar(self):
+    def test_converter_png_estatico_512_quadrado(self):
         buf = io.BytesIO()
         Image.new("RGB", (200, 100), "red").save(buf, format="PNG")
         saida = self._converter("a.png", buf.getvalue())
         devolvida = Image.open(saida).convert("RGBA")
         devolvida.load()
         self.assertEqual(devolvida.size, (512, 512))
-        # sem corte: o miolo é a imagem original e a sobra do quadrado é transparente
+        # quadrado preenchido (corte central): miolo e cantos são a imagem, nada transparente
         self.assertEqual(devolvida.getpixel((256, 256)), (255, 0, 0, 255))
-        self.assertEqual(devolvida.getpixel((0, 0))[3], 0)
+        self.assertEqual(devolvida.getpixel((0, 0)), (255, 0, 0, 255))
 
     def test_converter_corrompido_levanta_figerro(self):
         with self.assertRaises(fig.FigErro):
