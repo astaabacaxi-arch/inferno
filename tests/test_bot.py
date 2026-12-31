@@ -847,7 +847,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
             self.assertLess(vermelho[2], 60)
 
     def test_converter_preserva_as_bordas_sem_cortar(self):
-        # texto/borda nas pontas não pode sumir: a mídia inteira vai pro miolo do quadrado
+        # texto/borda nas pontas não pode sumir: a mídia é redimensionada pro quadrado, sem corte
         img = Image.new("RGB", (200, 100), "red")
         for x in range(20):
             for y in range(100):
