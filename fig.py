@@ -108,8 +108,12 @@ def _rodar_ffmpeg(cmd: list[str]) -> subprocess.CompletedProcess:
 
 
 def _quadrado(size: int, fps: int) -> str:
-    return (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=increase,"
-            f"crop={size}:{size},setsar=1")
+    # quadrado sem cortar nada: fundo = a própria mídia ampliada e borrada;
+    # frente = a mídia inteira (decrease) colada no centro
+    return (f"fps={fps},split[bg0][fg0];"
+            f"[bg0]scale={size}:{size}:force_original_aspect_ratio=increase,crop={size}:{size},gblur=sigma=25,setsar=1[bg];"
+            f"[fg0]scale={size}:{size}:force_original_aspect_ratio=decrease,setsar=1[fg];"
+            f"[bg][fg]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2")
 
 
 def _converter_ffmpeg(src: Path, out: Path, ffmpeg: str,
@@ -141,8 +145,11 @@ def _converter_ffmpeg(src: Path, out: Path, ffmpeg: str,
     for i, (size, fps, dur) in enumerate(_TENTATIVAS_GIF):
         dur = min(dur, max_segundos)
         destino = out / f"fig_gif_{i}.gif"
-        filtro = (f"fps={fps},scale={size}:{size}:force_original_aspect_ratio=increase,"
-                  f"crop={size}:{size},split[s0][s1];[s0]palettegen=stats_mode=diff[p];"
+        filtro = (f"fps={fps},split[bg0][fg0];"
+                  f"[bg0]scale={size}:{size}:force_original_aspect_ratio=increase,crop={size}:{size},gblur=sigma=25[bg];"
+                  f"[fg0]scale={size}:{size}:force_original_aspect_ratio=decrease[fg];"
+                  f"[bg][fg]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2,split[s0][s1];"
+                  f"[s0]palettegen=stats_mode=diff[p];"
                   f"[s1][p]paletteuse=dither=bayer:bayer_scale=3")
         r = _rodar_ffmpeg([
             ffmpeg, "-y", "-i", str(src), "-t", f"{dur:g}", "-vf", filtro,
@@ -209,8 +216,13 @@ def _amostrar(quadros: list[tuple], fps: int, max_ms: int) -> list[tuple]:
 
 
 def _fit(img, size: int):
-    from PIL import Image, ImageOps
-    return ImageOps.fit(img, (size, size), method=Image.LANCZOS)
+    # quadrado sem cortar nada: fundo borrado da própria imagem + imagem inteira no centro
+    from PIL import Image, ImageFilter, ImageOps
+    fundo = ImageOps.fit(img, (size, size), method=Image.LANCZOS).filter(
+        ImageFilter.GaussianBlur(radius=max(1, size // 16)))
+    frente = ImageOps.contain(img, (size, size), method=Image.LANCZOS)
+    fundo.paste(frente, ((size - frente.width) // 2, (size - frente.height) // 2), frente)
+    return fundo
 
 
 def _converter_pillow(src: Path, out: Path, max_segundos: float, max_bytes: int) -> Path:

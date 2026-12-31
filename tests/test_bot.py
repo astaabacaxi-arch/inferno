@@ -812,8 +812,9 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     def test_converter_gif_512_animado(self):
         buf = io.BytesIO()
-        quadro1, quadro2 = Image.new("RGB", (120, 80), "red"), Image.new("RGB", (120, 80), "blue")
-        quadro1.save(buf, format="GIF", save_all=True, append_images=[quadro2] * 5, duration=100, loop=0)
+        vermelho, azul = Image.new("RGB", (120, 80), "red"), Image.new("RGB", (120, 80), "blue")
+        vermelho.save(buf, format="GIF", save_all=True,
+                      append_images=[azul, vermelho, azul, vermelho, azul], duration=100, loop=0)
         saida = self._converter("a.gif", buf.getvalue())
         devolvida = Image.open(saida)
         self.assertEqual(devolvida.size, (512, 512))
@@ -838,9 +839,32 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         devolvida = Image.open(saida).convert("RGBA")
         devolvida.load()
         self.assertEqual(devolvida.size, (512, 512))
-        # quadrado preenchido (corte central): miolo e cantos são a imagem, nada transparente
-        self.assertEqual(devolvida.getpixel((256, 256)), (255, 0, 0, 255))
-        self.assertEqual(devolvida.getpixel((0, 0)), (255, 0, 0, 255))
+        # quadrado preenchido: miolo e cantos são a imagem (nada transparente)
+        for x, y in ((256, 256), (0, 0)):
+            vermelho = devolvida.getpixel((x, y))
+            self.assertGreater(vermelho[0], 200)
+            self.assertLess(vermelho[1], 60)
+            self.assertLess(vermelho[2], 60)
+
+    def test_converter_preserva_as_bordas_sem_cortar(self):
+        # texto/borda nas pontas não pode sumir: a mídia inteira vai pro miolo do quadrado
+        img = Image.new("RGB", (200, 100), "red")
+        for x in range(20):
+            for y in range(100):
+                img.putpixel((x, y), (0, 0, 255))
+                img.putpixel((199 - x, y), (0, 255, 0))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        saida = self._converter("bordas.png", buf.getvalue())
+        devolvida = Image.open(saida).convert("RGBA")
+        devolvida.load()
+        self.assertEqual(devolvida.size, (512, 512))
+        esquerda = devolvida.getpixel((2, 256))
+        direita = devolvida.getpixel((509, 256))
+        self.assertGreater(esquerda[2], 200)
+        self.assertLess(esquerda[0], 60)
+        self.assertGreater(direita[1], 200)
+        self.assertLess(direita[0], 60)
 
     def test_converter_corrompido_levanta_figerro(self):
         with self.assertRaises(fig.FigErro):
@@ -851,7 +875,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as pasta:
             clip = Path(pasta) / "clip.mp4"
             subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "lavfi", "-i",
-                            "color=c=red:size=640x480:rate=10:duration=0.5",
+                            "testsrc=size=160x120:rate=10:duration=0.5",
                             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)],
                            check=True, capture_output=True)
             saida = self._converter("clip.mp4", clip.read_bytes())
